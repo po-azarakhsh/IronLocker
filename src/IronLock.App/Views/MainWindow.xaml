@@ -1,0 +1,59 @@
+<Window x:Class="IronLock.App.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="IronLock" Icon="/Assets/ironlock.ico" Width="1180" Height="800" MinWidth="980" MinHeight="660" WindowStartupLocation="CenterScreen" WindowStyle="None"
+ UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+ <WindowChrome.WindowChrome>
+  <WindowChrome CaptionHeight="36" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="12" UseAeroCaptionButtons="False"/>
+ </WindowChrome.WindowChrome>
+ <Border CornerRadius="11" BorderThickness="1" BorderBrush="{DynamicResource Line}">
+  <Grid>
+   <Grid.Background>
+    <RadialGradientBrush Center=".38,.03" GradientOrigin=".38,.03" RadiusX=".65" RadiusY=".86">
+     <GradientStop Color="#235251C6"/><GradientStop Offset="1" Color="#005650DE"/>
+    </RadialGradientBrush>
+   </Grid.Background>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="212"/><ColumnDefinition/></Grid.ColumnDefinitions>
+   <Border Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+    <DockPanel Margin="16,0,16,22">
+     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,29,0,46">
+      <Viewbox Height="35" Width="35">
+       <Canvas Width="36" Height="36">
+        <Rectangle Width="36" Height="36" RadiusX="9" RadiusY="9" Fill="{DynamicResource Primary}"/>
+        <Path Data="M12,16 L12,13 A6,6 0 0 1 24,13 L24,16" Stroke="White" StrokeThickness="2.6"/>
+        <Rectangle Width="21" Height="16" RadiusX="3" RadiusY="3" Canvas.Left="7.5" Canvas.Top="14" Fill="White"/>
+        <Path Data="M20,15 L13.5,22.5 17,22.5 16,29 23,20.5 19,20.5 Z" Fill="{DynamicResource Primary}"/>
+       </Canvas>
+      </Viewbox>
+      <TextBlock Text="IronLock" Margin="11,0,0,2" FontSize="24" FontWeight="Bold"/>
+     </StackPanel>
+     <StackPanel DockPanel.Dock="Bottom">
+      <Border Height="1" Background="{DynamicResource Line}" Margin="8,12,8,20"/>
+      <StackPanel Orientation="Horizontal" Margin="10,0">
+       <Ellipse Width="8" Height="8" Fill="{DynamicResource Green}" x:Name="ServiceDot" Margin="0,0,10,0"/>
+       <TextBlock Text="{Binding Connection}" FontSize="14" FontWeight="SemiBold"/>
+      </StackPanel>
+      <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource Dim}" FontSize="12" Margin="28,5,4,0"/>
+     </StackPanel>
+     <StackPanel x:Name="Nav"/>
+    </DockPanel>
+   </Border>
+   <DockPanel Grid.Column="1">
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Height="36" HorizontalAlignment="Right" WindowChrome.IsHitTestVisibleInChrome="True" x:Name="WindowButtons"/>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="Scroller">
+     <StackPanel Margin="32,0,32,28">
+      <DockPanel Margin="0,2,0,24">
+       <ContentControl x:Name="HeaderAction" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+       <StackPanel>
+        <TextBlock x:Name="Heading" FontSize="29" FontWeight="SemiBold"/>
+        <TextBlock x:Name="Subtitle" Foreground="{DynamicResource Dim}" Margin="1,6,0,0" FontSize="14"/>
+       </StackPanel>
+      </DockPanel>
+      <Border x:Name="Banner" Visibility="Collapsed" CornerRadius="10" Background="#20FFAA44" Padding="14,10" Margin="0,0,0,14">
+       <TextBlock x:Name="Problem" Foreground="{DynamicResource Amber}"/>
+      </Border>
+      <ContentControl x:Name="Body" HorizontalContentAlignment="Stretch"/>
+     </StackPanel>
+    </ScrollViewer>
+   </DockPanel>
+  </Grid>
+ </Border>
+</Window>

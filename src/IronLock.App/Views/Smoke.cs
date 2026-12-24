@@ -13,7 +13,7 @@ public partial class MainWindow
         try
         {
             Directory.CreateDirectory("artifacts/preview");
-            void Capture(Window window, string name)
+            void Capture(FrameworkElement window, string name)
             {
                 window.UpdateLayout();
                 var bitmap=new RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,PixelFormats.Pbgra32);
@@ -63,6 +63,13 @@ public partial class MainWindow
             try { await client.Send(new(Op.Cancel,s.Id,Text:"CANCEL")); throw new Exception("Heavy cancellation accepted."); }
             catch (InvalidOperationException) { }
             await TestActivity(Render);
+            // Render the actual notification surface without displaying a desktop alert.
+            var sample=new ToastWindow(30L);
+            var reminder=(Border)sample.Content;
+            reminder.Measure(new Size(sample.Width,double.PositiveInfinity));
+            reminder.Arrange(new Rect(0,0,sample.Width,Math.Ceiling(reminder.DesiredSize.Height)));
+            Capture(reminder,"Focus-reminder");
+            sample.Close();
             Accept(await client.Send(new(Op.Status)),false);
             var after=state.Sessions.Single();
             if(after.Id!=s.Id || after.Tier!=Tier.Heavy || after.Bank!=0 || !after.Effective.Blocks("x.com"))
@@ -113,23 +120,110 @@ public partial class MainWindow
         await activity.Read(db=>
         {
             Moment Before(int seconds)=>new(now.Local.AddSeconds(-seconds),now.Tick-1000L*seconds,now.Boot);
+            int[] work=[85, 125, 62, 0, 98, 134, 74, 112, 82, 0, 69, 108, 157, 125];
+            for(int i=0;i<work.Length;i++)
+            {
+                if(work[i]==0)continue;
+                var day=new DateTimeOffset(now.Local.Date.AddDays(i-work.Length).AddHours(9),now.Local.Offset);
+                Moment At(int minutes)=>new(day.AddMinutes(minutes),minutes*60000L,"sample");
+                var focus=db.Switch(TimerAction.StartFocus,null,At(0));
+                var rest=db.Switch(TimerAction.StopFocus,focus.Active!.Id,At(work[i]));
+                db.Switch(TimerAction.StopBreak,rest.Active!.Id,At(work[i]+10+i*2));
+            }
             var start=db.Switch(TimerAction.StartFocus,null,Before(3012));
             var pause=db.Switch(TimerAction.StopFocus,start.Active!.Id,Before(312));
             db.Switch(TimerAction.StartFocus,pause.Active!.Id,Before(12));
             return true;
         });
+        // Only the simulation's UI snapshot. No lock commands are sent.
+        int[] lockMinutes=[105,160,80,0,180,167,90,145,125,184,130,150,186,174,72];
+        var today=DateOnly.FromDateTime(now.Local.Date);
+        for(int i=0;i<lockMinutes.Length;i++)
+            state.Stats[today.AddDays(i+1-lockMinutes.Length)]=new FocusStats
+                { Seconds=60*lockMinutes[i], Attempts=lockMinutes[i]==0 ? 0 : (i*3)%11 };
+        var matches=state.Stats.Keys.Where(d=>d!=today.AddDays(-5) && d!=today.AddDays(-11)).ToHashSet();
+        activity.SetLockTimes(state.Stats,matches);
         Navigate(TimerPage);
         var timerView=(TimerView)Body.Content;
         await Until(()=>timerView.Report?.Active?.Kind==TimerKind.Focus);
         await render("Timer");
+        string Value(string name)=>Children<TextBlock>(Body).Single(t=>t.Name==name).Text;
+        var minutes=Children<TextBox>(Body).Single(t=>t.Name=="FocusReminderMinutes");
+        var save=Children<Button>(Body).Single(b=>b.Name=="SaveFocusReminder");
+        var toggle=Children<CheckBox>(Body).Single(b=>b.Name=="FocusReminderEnabled");
+        if(minutes.Text!="30" || toggle.IsChecked!=true || !Value("FocusReminderStatus").StartsWith("Next in "))
+            throw new Exception("Missing live Focus reminder countdown.");
+        minutes.Text="0";
+        if(save.IsEnabled)throw new Exception("Accepted a zero reminder interval.");
+        minutes.Text="۲۷";
+        Click("SaveFocusReminder");
+        await Until(()=>minutes.IsEnabled && minutes.Text=="27");
+        var session=timerView.Report!.Active!;
+        var due=session.Start with {Tick=session.Start.Tick+27*60000L,Local=session.Start.Local.AddMinutes(27)};
+        if(await activity.Read(db=>db.PollReminder(due))!=27 || await activity.Read(db=>db.PollReminder(due))!=null)
+            throw new Exception("Expected exactly one reminder for a 27-minute interval.");
+        toggle.IsChecked=false;
+        toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Until(()=>toggle.IsEnabled && !minutes.IsEnabled && Value("FocusReminderStatus")=="Off");
+        toggle.IsChecked=true;
+        toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Until(()=>minutes.IsEnabled);
+        minutes.Text="30";
+        Click("SaveFocusReminder");
+        await Until(()=>minutes.IsEnabled && !save.IsEnabled);
+        if(Value("ProductivityRate")=="—" || Value("TodayLockTime")!=TimerView.Time(lockMinutes[^1]*60000L)
+            || Value("MatchedDays")!="6 of 7" || Value("PeriodRate")=="—")
+            throw new Exception("Missing lock time or productivity rate.");
+        activity.SetLockTimes(null);
+        await Until(()=>Value("ProductivityRate")=="—" && Value("TodayLockTime")=="—" && Value("PeriodRate")=="—");
+        activity.SetLockTimes(state.Stats,matches);
+        await Until(()=>Value("ProductivityRate")!="—");
+        if(Children<TextBlock>(Body).Single(t=>t.Name=="BreakAllTime").Text!=TimerView.Time(
+            timerView.Report!.HistoryAt(activity.Now).AllTime.BreakMs))
+            throw new Exception("Break total differs from recorded history.");
+        Click("HistoryTable");
+        Scroller.ScrollToVerticalOffset(340);
+        await render("Timer-table");
+        Click("EarlierDays");
+        if(!Children<Button>(Body).Single(b=>b.Name=="LaterDays").IsEnabled)
+            throw new Exception("Could not open previous timer history.");
+        Click("LaterDays");
+        Click("HistoryChart");
+        Children<ComboBox>(Body).Single(b=>b.Name=="HistoryLength").SelectedIndex=1;
+        await render("Timer-month");
+        if(Value("TodayLockTime")!=TimerView.Time(lockMinutes[^1]*60000L) || Value("MatchedDays")!="13 of 30")
+            throw new Exception("Changing periods affected today's lock or counted an unmatched day.");
+        Children<ComboBox>(Body).Single(b=>b.Name=="HistoryLength").SelectedIndex=0;
+        Scroller.ScrollToTop();
         Click("StopFocus");
         await Until(()=>timerView.Report?.Active?.Kind==TimerKind.Break);
+        if(Value("FocusReminderStatus")!="Starts with Focus")
+            throw new Exception("Taking a break did not reset the Focus reminder.");
         Click("StartFocus");
         await Until(()=>timerView.Report?.Active?.Kind==TimerKind.Focus);
         Click("StartBreak");
         await Until(()=>timerView.Report?.Active?.Kind==TimerKind.Break);
         Click("StopBreak");
-        await Until(()=>timerView.Report is { Active:null,Rows.Length:6 });
+        await Until(()=>timerView.Report is { Active:null,More:true });
+        var all=timerView.Report!.HistoryAt(activity.Now).AllTime;
+        var initial=timerView.Report.Rows[0].Id;
+        Click("Older");
+        await Until(()=>timerView.Report!.Rows[0].Id!=initial);
+        if(timerView.Report!.HistoryAt(activity.Now).AllTime!=all)
+            throw new Exception("Changing log page affected timer totals.");
+        var expectedRate=Value("ProductivityRate");
+        var oldSeconds=state.Stats[today].Seconds;
+        state.Stats[today].Seconds+=3600;
+        activity.SetLockTimes(state.Stats);
+        await Until(()=>Value("ProductivityRate")!=expectedRate);
+        state.Stats[today].Seconds=oldSeconds;
+        activity.SetLockTimes(state.Stats);
+        await Until(()=>Value("ProductivityRate")==expectedRate);
+        var expectedPeriod=Value("PeriodRate");
+        Navigate(3);
+        UpdateLayout();
+        await Until(()=>Value("AnalyticsRate")==expectedPeriod);
+        await render("Analytics");
 
         await activity.Read(db=>
         {
@@ -176,8 +270,11 @@ public partial class MainWindow
         await render("Usage-compact");
         Navigate(TimerPage);
         var log=(TimerView)Body.Content;
-        await Until(()=>log.Report is {Active:null,Rows.Length:6});
+        await Until(()=>log.Report is {Active:null,More:true});
         await render("Timer-compact");
+        Children<ComboBox>(Body).Single(b=>b.Name=="HistoryLength").SelectedIndex=1;
+        Scroller.ScrollToVerticalOffset(320);
+        await render("Timer-month-compact");
         Width=1180;
         Height=Math.Min(800,MaxHeight);
     }

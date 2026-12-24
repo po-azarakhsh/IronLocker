@@ -69,6 +69,28 @@ internal sealed class StateRepository : IDisposable
         cmd.ExecuteNonQuery();
     }
 
+    public State LoadForEnforcement()
+    {
+        var state = Load<State>("state");
+        if (Load<int>("presetVersion") >= 1) return state;
+
+        // A running lock owns its snapshot, including any pass or additions.
+        // Upgrade only saved profiles. Writing the marker last makes retries safe
+        // and lets users remove the new rule later without it coming back.
+        bool changed = false;
+        for (int i = 0; i < state.Profiles.Count; i++)
+        {
+            var profile = state.Profiles[i];
+            var updated = BuiltInPresets.UpgradeWhatsApp(profile);
+            if (ReferenceEquals(profile, updated)) continue;
+            state.Profiles[i] = updated;
+            changed = true;
+        }
+        if (changed) Save("state", state);
+        Save("presetVersion", 1);
+        return state;
+    }
+
     public T Load<T>(string key) where T : new()
     {
         using var cmd = db.CreateCommand();

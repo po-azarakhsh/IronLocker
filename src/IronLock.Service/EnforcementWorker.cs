@@ -66,7 +66,7 @@ internal sealed class EnforcementWorker(ServerSettings settings, IHostApplicatio
         {
             using var db = new StateRepository(settings.Simulation);
             repo = db;
-            state = db.Load<State>("state");
+            state = db.LoadForEnforcement();
             using var hosts = settings.Simulation ? null : new HostsFileEnforcer(db);
             using var processes = settings.Simulation ? null : new ProcessBlockerEnforcer(settings.Owner);
             var policy = settings.Simulation ? null : new BrowserPolicyEnforcer(db);

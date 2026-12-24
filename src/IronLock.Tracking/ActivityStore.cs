@@ -5,11 +5,13 @@ namespace IronLock.Tracking;
 
 // This connection belongs to the interactive desktop user. Nothing here opens
 // the enforcement database or sends commands to the Windows service.
-public sealed class ActivityStore : IDisposable
+public sealed partial class ActivityStore : IDisposable
 {
     private readonly object gate = new();
     private readonly SqliteConnection db;
     private readonly UsageAccumulator usage = new();
+    private TimerHistory completed = TimerHistory.Empty;
+    private long lastCompleted;
     private volatile bool enabled;
     private volatile int generation;
     public int Generation => generation;
@@ -36,6 +38,7 @@ public sealed class ActivityStore : IDisposable
                     stopped TEXT, elapsed INTEGER);
                 CREATE UNIQUE INDEX IF NOT EXISTS one_active ON timer_sessions((1)) WHERE stopped IS NULL;
                 CREATE INDEX IF NOT EXISTS by_timer ON timer_sessions(kind,id);
+                CREATE TABLE IF NOT EXISTS focus_lock_days (day INTEGER PRIMARY KEY);
                 CREATE TABLE IF NOT EXISTS daily_usage (
                     day INTEGER NOT NULL, kind INTEGER NOT NULL, name TEXT NOT NULL, ms INTEGER NOT NULL,
                     PRIMARY KEY(day,kind,name));
@@ -44,6 +47,7 @@ public sealed class ActivityStore : IDisposable
             setup.ExecuteNonQuery();
             using var preference=Command("SELECT value FROM preferences WHERE name='track_usage'");
             enabled=preference.ExecuteScalar() is not 0L;
+            LoadReminders();
         }
         catch { db.Dispose(); throw; }
     }
@@ -80,13 +84,27 @@ public sealed class ActivityStore : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(page);
         lock(gate)
         {
+            // Sessions are appended in order, and only the newest row can be
+            // open. Replay the existing log once, then only newly stopped rows.
+            using (var history=Command("SELECT * FROM timer_sessions WHERE id > $after AND stopped IS NOT NULL ORDER BY id"))
+            {
+                history.Parameters.AddWithValue("$after",lastCompleted);
+                using var entries=history.ExecuteReader();
+                while(entries.Read())
+                {
+                    var entry=Read(entries);
+                    completed=completed.Add(entry.Kind,entry.Start.Local,entry.Stop!.Value,entry.DurationMs!.Value);
+                    lastCompleted=entry.Id;
+                }
+            }
             List<TimerSession> rows=[];
             using var cmd=Command("SELECT * FROM timer_sessions ORDER BY id DESC LIMIT $size OFFSET $skip");
             cmd.Parameters.AddWithValue("$size",PageSize+1);
             cmd.Parameters.AddWithValue("$skip",(long)page*PageSize);
             using (var result=cmd.ExecuteReader())
                 while(result.Read()) rows.Add(Read(result));
-            return new(Latest(TimerKind.Focus),Latest(TimerKind.Break),rows.Take(PageSize).ToArray(),rows.Count>PageSize);
+            return new(Latest(TimerKind.Focus),Latest(TimerKind.Break),rows.Take(PageSize).ToArray(),rows.Count>PageSize)
+                { Completed=completed, Reminder=reminder };
         }
     }
 
@@ -121,7 +139,11 @@ public sealed class ActivityStore : IDisposable
                 start.ExecuteNonQuery();
             }
             tx.Commit();
-            return Timers();
+            reminderFocus=null;
+            lastInterval=0;
+            var report=Timers();
+            if(next==TimerKind.Focus)reminderFocus=report.Active;
+            return report;
         }
     }
 

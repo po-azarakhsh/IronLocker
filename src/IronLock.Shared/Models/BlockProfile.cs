@@ -8,6 +8,7 @@ public sealed record AppRule(string Name, string? Path = null, string? Original 
 
 public sealed record BlockProfile
 {
+    public const int MaxRules = 500;
     public Guid Id { get; init; } = Guid.NewGuid();
     public string Name { get; init; } = "Deep Work Default";
     public AppRule[] Apps { get; init; } = [];
@@ -20,7 +21,7 @@ public sealed record BlockProfile
     {
         if (Id == Guid.Empty || string.IsNullOrWhiteSpace(Name) || Name.Length > 64 || Name.Any(char.IsControl))
             throw new ArgumentException("Choose a profile name of 1 to 64 characters.");
-        if (Apps.Length + Sites.Length + Exceptions.Length > 500)
+        if (Apps.Length + Sites.Length + Exceptions.Length > MaxRules)
             throw new ArgumentException("This profile exceeds 500 rules.");
         foreach (var app in Apps) ProcessFingerprintMatcher.Validate(app);
         var next = this with
@@ -56,6 +57,21 @@ public sealed record Preset(string Name, AppRule[] Apps, string[] Sites)
 
 public static class BuiltInPresets
 {
+    private static readonly Preset LegacyWhatsApp = new("WhatsApp",
+        [new("WhatsApp.exe"), new("WhatsAppNative.exe")],
+        ["web.whatsapp.com", "whatsapp.com", "wa.me", "api.whatsapp.com"]);
+    private static readonly AppRule WhatsAppRoot = new("WhatsApp.Root.exe", Original: "WhatsApp.Root.dll");
+
+    // Apply once on upgrade. Leave partial selections, web-only profiles and
+    // existing rules with a user-selected path or fingerprint intact.
+    public static BlockProfile UpgradeWhatsApp(BlockProfile profile)
+    {
+        if (!LegacyWhatsApp.Selected(profile) || profile.Apps.Any(a => a.Key == WhatsAppRoot.Key) ||
+            profile.Apps.Length + profile.Sites.Length + profile.Exceptions.Length >= BlockProfile.MaxRules)
+            return profile;
+        return profile with { Apps = [..profile.Apps, WhatsAppRoot] };
+    }
+
     public static readonly Preset[] All =
     [
         new("Telegram", [new("Telegram.exe", Original: "Telegram.exe", Product: "Telegram Desktop"),
@@ -63,8 +79,7 @@ public static class BuiltInPresets
         new("X / Twitter", [new("Twitter.exe"), new("X.exe")],
             ["x.com", "twitter.com", "mobile.twitter.com", "pro.x.com", "tweetdeck.twitter.com", "t.co", "twimg.com"]),
         new("YouTube Shorts", [], ["youtube.com/shorts", "www.youtube.com/shorts", "m.youtube.com/shorts"]),
-        new("WhatsApp", [new("WhatsApp.exe"), new("WhatsAppNative.exe")],
-            ["web.whatsapp.com", "whatsapp.com", "wa.me", "api.whatsapp.com"]),
+        LegacyWhatsApp with { Apps = [..LegacyWhatsApp.Apps, WhatsAppRoot] },
         new("Instagram", [new("Instagram.exe")],
             ["instagram.com", "www.instagram.com", "m.instagram.com", "i.instagram.com", "instagr.am"])
     ];

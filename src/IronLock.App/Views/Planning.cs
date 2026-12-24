@@ -1,5 +1,7 @@
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using static IronLock.App.Ui;
 
 namespace IronLock.App;
@@ -58,25 +60,80 @@ public partial class MainWindow
 
     private FrameworkElement Analytics()
     {
-        var days=Enumerable.Range(-6,7).Select(i=>DateOnly.FromDateTime(DateTime.Today.AddDays(i))).ToArray();
-        var stats=days.Select(d=>state.Stats.GetValueOrDefault(d)??new()).ToArray();
-        var values=Columns(12,Metric("\uE916","Focus time",Text(ShortTime(stats.Sum(x=>x.Seconds)),22,"Ink",true),"Accent"),
-            Metric("\uEA18","Blocked attempts",Text(stats.Sum(x=>x.Attempts).ToString(),22,"Ink",true),"Green"),
-            Metric("\uE945","Current streak",Text(dashboard.Streak,22,"Ink",true),"Amber"));
-        Rectangle Bar(int n,int max,string color)
+        var time=Text("",22,"Ink",true);
+        var attempts=Text("",22,"Ink",true);
+        var streak=Text("",22,"Ink",true);
+        var values=Columns(12,Metric("\uE916","Lock time",time,"Accent"),
+            Metric("\uEA18","Blocked attempts",attempts,"Green"),
+            Metric("\uE945","Current streak",streak,"Amber"));
+        var rate=Text("—",14,"Amber",true);
+        rate.Name="AnalyticsRate";
+        var badge=Row(Tag("Lock time").Space(r:8),Tag("Attempts","Green").Space(r:12),
+            Text("7-day productivity",13,"Dim"),rate.Space(l:6));
+        var chart=Stack(Pair(H("Last seven days"),badge).Space(b:18));
+        static Rectangle Bar(string color)=>new()
         {
-            var bar=new Rectangle {Width=15,Height=Math.Max(3,120.0*n/Math.Max(1,max)),RadiusX=4,RadiusY=4,
-                Fill=Brush(n==0?"Line":color),VerticalAlignment=VerticalAlignment.Bottom};
-            return bar;
+            Width=15,RadiusX=4,RadiusY=4,Fill=Brush(color),VerticalAlignment=VerticalAlignment.Bottom
+        };
+        var columns=Enumerable.Range(0,7).Select(_=>new
+        {
+            Detail=Text("",12,"Dim"),Locked=Bar("Primary"),Attempts=Bar("Green"),
+            Day=Text("",13,"Dim",true),Rate=Text("—",13,"Amber",true)
+        }).ToArray();
+        var plot=new Grid { Height=120 };
+        var groups=columns.Select(c=>{
+            var group=new Grid { Background=Brushes.Transparent };
+            group.Children.Add(Center(Row(c.Locked.Space(r:5),c.Attempts)));
+            return group;
+        }).ToArray();
+        var trend=new ProductivityLine();
+        plot.Children.Add(Columns(0,groups));
+        plot.Children.Add(trend);
+        chart.Children.Add(Columns(0,columns.Select(c=>Center(c.Detail)).ToArray()).Space(b:10));
+        chart.Children.Add(plot);
+        chart.Children.Add(Line().Space(b:7));
+        chart.Children.Add(Columns(0,columns.Select(c=>Stack(Center(c.Day),Center(c.Rate).Space(t:3))).ToArray()));
+        TimerReport? timers=null;
+        var passes=Text("",13,"Dim").Space(t:7,b:16);
+        void Update()
+        {
+            var now=activity.Now;
+            var today=DateOnly.FromDateTime(now.Local.Date);
+            var period=(timers?.HistoryAt(now)??TimerHistory.Empty)
+                .Ending(today,7,timers==null?null:activity.LockTimes);
+            var stats=period.Days.Select(d=>state.Stats.GetValueOrDefault(d.Date)??new()).ToArray();
+            time.Text=ShortTime(stats.Sum(x=>x.Seconds));
+            attempts.Text=stats.Sum(x=>x.Attempts).ToString();
+            streak.Text=dashboard.Streak;
+            passes.Text=$"{stats.Sum(x=>x.Passes)} passes this week   ·   {ShortTime(stats.Sum(x=>x.PassSeconds))} used   ·   {ShortTime(stats.Sum(x=>x.Saved))} unused";
+            rate.Text=ProductivityLine.Percent(period.ProductivityRate);
+            badge.ToolTip=ProductivityLine.Summary(period);
+            trend.Update(period);
+            var maxSeconds=Math.Max(1,stats.Max(x=>x.Seconds));
+            var maxAttempts=Math.Max(1,stats.Max(x=>x.Attempts));
+            for(int i=0;i<columns.Length;i++)
+            {
+                var day=period.Days[i];
+                var c=columns[i];
+                c.Detail.Text=$"{ShortTime(stats[i].Seconds)} · {stats[i].Attempts}";
+                c.Locked.Height=plot.Height*stats[i].Seconds/maxSeconds;
+                c.Attempts.Height=plot.Height*stats[i].Attempts/maxAttempts;
+                c.Day.Text=day.Date==today?"Today":Day((int)day.Date.DayOfWeek);
+                c.Rate.Text=ProductivityLine.Percent(day.ProductivityRate);
+                groups[i].ToolTip=c.Rate.ToolTip=timers==null?"Timer history unavailable":ProductivityLine.Details(day);
+            }
         }
-        var chart=Stack(Pair(H("Last seven days"),Row(Tag("Focus time").Space(r:8),Tag("Attempts","Green"))).Space(b:22));
-        chart.Children.Add(Columns(6,stats.Select((s,i)=>{
-            var bars=Center(Row(Bar(s.Seconds,stats.Max(x=>x.Seconds),"Primary").Space(r:5),Bar(s.Attempts,stats.Max(x=>x.Attempts),"Green")));
-            bars.Height=124;
-            return Stack(Center(Text($"{ShortTime(s.Seconds)} · {s.Attempts}",12,"Dim")),bars,Line().Space(t:5,b:6),
-                Center(Text(Day((int)days[i].DayOfWeek),13,"Dim",true)));
-        }).ToArray()));
-        var history=Stack(H("Session history"),Text($"{stats.Sum(x=>x.Passes)} passes this week   ·   {ShortTime(stats.Sum(x=>x.PassSeconds))} used   ·   {ShortTime(stats.Sum(x=>x.Saved))} unused",13,"Dim").Space(t:7,b:16));
+        var pulse=new DispatcherTimer { Interval=TimeSpan.FromSeconds(1) };
+        pulse.Tick+=(_,_)=>{if(chart.IsVisible)Update();};
+        chart.Loaded+=async (_,_)=>{
+            pulse.Start();
+            try { timers=await activity.Read(db=>db.Timers()); }
+            catch(Exception) { timers=null; }
+            if(chart.IsLoaded)Update();
+        };
+        chart.Unloaded+=(_,_)=>pulse.Stop();
+        Update();
+        var history=Stack(H("Session history"),passes);
         if (state.History.Count==0) history.Children.Add(Text("Completed locks and allowance notes will appear here.",14,"Dim"));
         foreach(var log in state.History)
             history.Children.Add(Stack(Line(),Pair(Text(log.Description),Text(log.When.ToString("MMM d   HH:mm",System.Globalization.CultureInfo.InvariantCulture),12,"Dim").Space(l:15)).Space(t:11,b:11)));

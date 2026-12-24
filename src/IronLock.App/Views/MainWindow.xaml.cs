@@ -62,7 +62,11 @@ public partial class MainWindow : Window
         Navigate(0);
         if (!test)
         {
-            timer.Tick += async (_,_)=>await Refresh();
+            timer.Tick += async (_,_)=>{
+                if(activity.PollReminder() is long minutes)
+                    new ToastWindow(minutes).Show();
+                await Refresh();
+            };
             timer.Start();
             _=Refresh();
         }
@@ -99,6 +103,7 @@ public partial class MainWindow : Window
     private void Offline(string message)
     {
         online=false;
+        activity.SetLockTimes(null);
         dashboard.SetOffline();
         ServiceDot.Fill=Brush("Red");
         Problem.Text=message;
@@ -111,6 +116,7 @@ public partial class MainWindow : Window
         if (!online) { redraw=true; current=next.Sessions.FirstOrDefault()?.Profile.Id??next.Profiles[0].Id; }
         state=next;
         activity.Boot=next.Boot;
+        _=activity.ObserveLocks(next);
         online=true;
         Body.IsEnabled=HeaderAction.IsEnabled=true;
         bool ok=string.IsNullOrEmpty(next.Health);
@@ -216,7 +222,11 @@ public partial class MainWindow : Window
         };
     }
 
-    internal void StopTracking()=>activity.Dispose();
+    internal void StopTracking()
+    {
+        timer.Stop();
+        activity.Dispose();
+    }
 
     private ComboBox ProfilePicker()
     {
@@ -322,7 +332,7 @@ public partial class MainWindow : Window
             text.SetBinding(TextBlock.TextProperty,binding);
             return text;
         }
-        body.Children.Add(Columns(14,Metric("\uE916","Focus time",Counter(nameof(dashboard.FocusTime)),"Accent"),
+        body.Children.Add(Columns(14,Metric("\uE916","Lock time",Counter(nameof(dashboard.FocusTime)),"Accent"),
             Metric("\uEA18","Distractions blocked",Counter(nameof(dashboard.Attempts)),"Green"),
             Metric("\uE945","Focus streak",Counter(nameof(dashboard.Streak)),"Amber")));
         return body;

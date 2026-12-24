@@ -32,5 +32,10 @@ public sealed record TimerSession(long Id, TimerKind Kind, Moment Start, DateTim
 
 public sealed record TimerReport(TimerSession? Focus, TimerSession? Break, TimerSession[] Rows, bool More)
 {
+    public FocusReminderSettings Reminder { get; init; } = new();
     public TimerSession? Active => Focus is { Stop:null } ? Focus : Break is { Stop:null } ? Break : null;
+    internal TimerHistory Completed { get; init; } = TimerHistory.Empty;
+    public TimerHistory HistoryAt(Moment now) => Active is { } running
+        ? Completed.Add(running.Kind, running.Start.Local, now.Local, running.Elapsed(now))
+        : Completed;
 }

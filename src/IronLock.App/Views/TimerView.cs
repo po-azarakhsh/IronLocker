@@ -11,6 +11,12 @@ internal sealed class TimerView : StackPanel
     private readonly ActivityTracker tracker;
     private readonly DispatcherTimer pulse=new() { Interval=TimeSpan.FromMilliseconds(200) };
     private readonly Dictionary<TextBlock,TimerSession> running=[];
+    private readonly Dictionary<TimerKind,(TextBlock Today,TextBlock All)> totals=[];
+    private readonly TimerHistoryView history=new();
+    private FocusReminderView? reminder;
+    private long lastSecond=-1;
+    private DateOnly lastDay;
+    private LockHistory? lastLocks;
     private readonly List<Button> actions=[];
     private readonly TextBlock error=Text("",13,"Red");
     private bool pending;
@@ -21,7 +27,7 @@ internal sealed class TimerView : StackPanel
     {
         this.tracker=tracker;
         Children.Add(Text("Loading timer log…",14,"Dim"));
-        pulse.Tick+=(_,_)=>UpdateClocks();
+        pulse.Tick+=(_,_)=>{if(IsVisible)UpdateClocks();};
         Loaded+=async (_,_)=>{pulse.Start();await Load(0);};
         Unloaded+=(_,_)=>pulse.Stop();
     }
@@ -59,12 +65,27 @@ internal sealed class TimerView : StackPanel
 
     private void UpdateClocks()
     {
+        if(Report==null)return;
         var now=tracker.Now;
+        var today=DateOnly.FromDateTime(now.Local.Date);
+        long second=(Report.Active?.Elapsed(now)??0)/1000;
+        if(lastDay==today && second==lastSecond && lastLocks==tracker.LockTimes)return;
+        lastDay=today;
+        lastSecond=second;
+        lastLocks=tracker.LockTimes;
+        reminder?.Update(Report.Active is {Kind:TimerKind.Focus} active ? active.Elapsed(now) : null);
         foreach(var (label,session) in running)
         {
             string value=Time(session.Elapsed(now));
             if(label.Text!=value) label.Text=value;
         }
+        var snapshot=Report.HistoryAt(now);
+        foreach(var (kind,labels) in totals)
+        {
+            labels.Today.Text=Time(snapshot.On(today)[kind]);
+            labels.All.Text=Time(snapshot.AllTime[kind]);
+        }
+        history.Update(snapshot,today,lastLocks);
     }
 
     internal static string Time(long milliseconds)
@@ -93,9 +114,9 @@ internal sealed class TimerView : StackPanel
         var icon=Surface(Glyph(focus?"\uE916":"\uE823",19,accent),10,focus?"Selected":"Hover",12);
         var heading=Pair(Row(icon.Space(r:12),H(kind.ToString())),
             Tag(active?"●  Running":session==null?"Ready":"Stopped",active?accent:"Dim"));
-        var time=Center(Digits(session,44,active?accent:"Ink")).Space(t:21,b:4);
+        var time=Center(Digits(session,42,active?accent:"Ink")).Space(t:4);
         var note=Center(Text(session==null?(focus?"Start when you begin working":"Starts when you stop Focus"):
-            active?"Started at "+TimeOf(session.Start.Local):"Last session ended at "+TimeOf(session.Stop!.Value),13,"Dim")).Space(b:22);
+            active?"Started at "+TimeOf(session.Start.Local):"Last session ended at "+TimeOf(session.Stop!.Value),13,"Dim")).Space(b:10);
         var action=focus ? (active?TimerAction.StopFocus:TimerAction.StartFocus) :
             (active?TimerAction.StopBreak:TimerAction.StartBreak);
         var button=Btn((active?"Stop ":"Start ")+(focus?"focus":"break"),()=>_=Load(0,action),
@@ -108,7 +129,18 @@ internal sealed class TimerView : StackPanel
             button.BorderBrush=Brush("#5049DCAE");
         }
         actions.Add(button);
-        var card=Surface(Stack(heading,time,note,button));
+        var today=Digits(null,17,accent);
+        today.Name=kind+"Today";
+        var all=Digits(null,17,"Ink");
+        all.Name=kind+"AllTime";
+        totals[kind]=(today,all);
+        var summary=Columns(12,
+            Center(Stack(Center(Text("Today",12,"Dim")),today.Space(t:2))),
+            Center(Stack(Center(Text("All time",12,"Dim")),all.Space(t:2))));
+        var divider=new Border { Width=1,Background=Brush("Line"),HorizontalAlignment=HorizontalAlignment.Center };
+        Grid.SetColumn(divider,1);
+        summary.Children.Add(divider);
+        var card=Surface(Stack(heading,time,note,button,summary.Space(t:10)),15);
         if(active) card.BorderBrush=Brush(focus?"#A38E89FF":"#9951D8B4");
         return card;
     }
@@ -129,9 +161,13 @@ internal sealed class TimerView : StackPanel
         Children.Clear();
         actions.Clear();
         running.Clear();
+        totals.Clear();
+        lastDay=default;
         Children.Add(Columns(18,Card(TimerKind.Focus,report.Focus),Card(TimerKind.Break,report.Break)));
-        Children.Add(Row(Glyph("\uE72E",14,"Dim").Space(r:8),
-            Text("Taking a break keeps all locks and daily limits in effect.",13,"Dim")).Space(3,14,0,20));
+        reminder??=new(tracker,report.Reminder);
+        Children.Add(reminder.Space(t:10));
+        Children.Add(history.TodayPanel.Space(t:8,b:10));
+        Children.Add(history.Panel.Space(b:16));
         var back=Btn("Newer",()=>_=Load(page-1));
         var next=Btn("Older",()=>_=Load(page+1));
         back.IsEnabled=page>0;

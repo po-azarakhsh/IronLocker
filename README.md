@@ -30,9 +30,27 @@ Keep both executables in the same folder. **Simulation** appears in the sidebar.
 
 **Timer** has two count-up clocks. **Start focus** starts a fresh session and ends any running break. **Stop focus** saves that session and immediately starts a break. **Start break** also switches directly from work to a break. **Stop break** leaves both clocks stopped. The log shows local start and stop times, dates and elapsed time. The stopped clock shows its last result. A running timer continues through closing the app, sleep and restarts. On the same boot the timer uses uptime when available. After a reboot it measures from the saved timestamp, including the time powered off.
 
-The Dashboard lock timer and Analytics still refer to service-managed locks. Taking a break never pauses enforcement, spends a pass or changes the daily limits.
+**Focus reminder** displays a short desktop notification every 30 minutes of continuous Focus by default. Enter any positive whole number of minutes and press **Save** or **Enter**. English, Persian and Arabic digits work. The switch turns reminders off and back on without losing the saved interval. **Next in** counts down to the next multiple of the interval from the beginning of the current session. Changing the interval does not restart the timer.
+
+Reminders work on other tabs and while IronLock is in the Windows tray. Breaks reset the reminder clock. Notifications leave the timers and locks running. Exiting the tray stops notifications until you reopen IronLock. Missed notifications are not replayed on startup.
+
+![Desktop reminder after 30 minutes of continuous Focus](docs/images/Focus-reminder.png)
+
+The **Today** and **All time** figures on each card include the current session. In **History**, choose **Chart** for a side-by-side comparison or **Table** for exact daily durations. The arrows move through 7-day or 30-day periods. Hover over a day in the chart to see its date and both durations. Sessions spanning local midnight contribute time to each day. The **Session log** below keeps the original session boundaries and shows the full duration of each entry.
+
+The **Today** row shows today's Focus time, actual lock time and **Productivity rate**. The rate is daily Focus divided by daily lock time. For example, 45 minutes of Focus during an hour of lock time gives 75%. Changing the history dates leaves this row on today.
+
+The amber line in **Timer** and **Analytics** shows a rate only for dates when Focus and a lock ran together. The 7-day and 30-day rates divide the sum of daily Focus times by the sum of daily lock times on those dates. A day with only a lock, only Focus, or completely separate sessions contributes to neither sum. **Days in rate** shows the number of included dates. Hover over the percentage to see the totals used. The history table keeps every day's raw durations.
+
+The desktop stores confirmed overlap dates in the timer database. For older dates it checks timer timestamps, retained lock events and actual lock seconds. If the records cannot establish overlap, the date is skipped. A dash and a gap in the line indicate that no rate is available. The same applies while the service is offline.
+
+Lock time comes from the service. Overlapping locks count once, and time when all locks are on a pass is excluded. Focus also counts outside locks, so the rate can exceed 100%. Taking a break never pauses enforcement, spends a pass or changes the daily limits.
 
 ![Timer and log in simulation](docs/images/Timer.png)
+
+![Daily timer totals and session log in simulation](docs/images/Timer-table.png)
+
+![Weekly productivity rate in Analytics in simulation](docs/images/Analytics.png)
 
 **Usage** records the foreground window about once a second while the tray is running. Recording is on by default and starts with this version. No browser history is imported. You can search by app or domain and view today, yesterday, the last seven or thirty days, or all recorded time. The sample reports below use simulated data.
 
@@ -70,7 +88,7 @@ Fractional minutes round to the nearest second. The timer stores 1 to 2,147,483,
 | Browser tabs | The tray checks an accessible foreground address bar. It invokes a selected tab's own Close control only when it can locate another tab. It leaves the last tab, ambiguous controls and focused address bars alone. Some browser versions and languages may expose different accessibility controls. Already loaded single-page apps can remain visible. |
 | Desktop apps | Matching supports filename, path, PE metadata and SHA-256 when available. Use **Browse .exe** for an explicit fingerprint. Presets attempt to enrich matches from running applications and common install folders. The service skips privileged processes, other accounts, Windows paths, known browsers and protected tools. Children are checked independently to protect unrelated work. Matching by product can affect multiple executables in the same application suite. Store and browser-hosted apps may lack an accessible standalone executable. |
 | Daily caps | The tray sends matching profile IDs to the service. Time is counted only while it can observe a matching foreground window. A cap triggers a Heavy lock sized to the time until local midnight. Foreground reports can be interrupted or missed. |
-| Analytics | The dashboard counts observed process deflections and successful tab closures. Policy and DNS failures are not individually visible. Focus time measures locked time, including idle time. The service keeps the last 250 local history entries and daily totals. |
+| Analytics | The dashboard counts observed process deflections and successful tab closures. Policy and DNS failures are not individually visible. Lock time includes idle time. The service keeps the last 250 local history entries and daily totals. |
 | Administration | A local administrator can modify or remove the service. The challenge and cooldown add friction for normal use. They provide no protection against a hostile administrator or a modified OS. |
 
 The policy format follows [Chrome's URL filter syntax](https://support.google.com/chrome/a/answer/9942583?hl=en), [Microsoft's Edge URLBlocklist documentation](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-browser-policies/urlblocklist) and [Mozilla's WebsiteFilter documentation](https://mozilla.github.io/policy-templates/#websitefilter).
@@ -105,7 +123,9 @@ dotnet test IronLock.sln -c Release
 
 The script builds and tests the solution, publishes single-file ReadyToRun binaries, runs the published WPF and pipe simulation, renders previews, and compiles the installer. Pass `-Compiler` to select an ISCC executable. A noninteractive build machine can pass `-SkipSmoke` and run the self-test later on an interactive desktop.
 
-In release 1.1.0 the app and tracking library use the existing 1.0.2 service. Setup checks the installed service binary and readiness before updating the desktop. An identical healthy service stays running. The setup argument `/DesktopOnly=1` aborts installation if this check fails.
+Setup checks the installed service binary and readiness before updating the desktop. An identical healthy service stays running. The setup argument `/DesktopOnly=1` aborts installation if this check fails. Updating to a different service binary briefly interrupts desktop app enforcement.
+
+Version 1.1.1 adds `WhatsApp.Root.exe` to the WhatsApp preset alongside `WhatsApp.exe` and `WhatsAppNative.exe`. The service updates saved profiles containing the complete previous preset once, leaving custom fingerprints, partial selections and existing lock snapshots intact. Profiles already at the 500-rule limit need a free slot first. To cover an existing lock, use **Profiles → Installed & Store apps** to add `WhatsApp.Root.exe` to that session.
 
 | Path | Contents |
 | --- | --- |

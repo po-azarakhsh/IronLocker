@@ -8,7 +8,7 @@ namespace IronLock.App;
 
 public partial class MainWindow
 {
-    private BlockedToastWindow? toast;
+    private ToastWindow? toast;
     private void Toast(string message)
     {
         if(test)return;
@@ -328,20 +328,29 @@ internal sealed class AllowanceHudWindow:Window
     }
 }
 
-internal sealed class BlockedToastWindow:Window
+internal sealed class ToastWindow:Window
 {
-    public BlockedToastWindow(string text)
+    public ToastWindow(string text) : this(
+        Pair(Text(text,14,"Ink",true).Space(r:9),Glyph("\uE72E",18,"Accent")),4,24) {}
+
+    // Leave the bottom slot free for lock and allowance notices.
+    public ToastWindow(long minutes) : this(
+        Pair(Stack(Text("Focus reminder",13,"Accent",true),
+            Text($"{minutes} {(minutes==1?"minute":"minutes")} of continuous Focus",16,"Ink",true).Space(t:4,r:8)),
+            Glyph("\uE916",22,"Accent")),7,128) {}
+
+    private ToastWindow(FrameworkElement content,int seconds,int bottom)
     {
         WindowStyle=WindowStyle.None; ResizeMode=ResizeMode.NoResize;
         SizeToContent=SizeToContent.Height;
         Topmost=true; ShowActivated=false; ShowInTaskbar=false;
         Width=382;
         Left=SystemParameters.WorkArea.Right-Width-22;
-        Content=Surface(Pair(Text(text,14,"Ink",true).Space(r:9),Glyph("\uE72E",18,"Accent")),18);
+        Content=Surface(content,18);
         DwmGlassHelper.Attach(this);
-        var t=new DispatcherTimer{Interval=TimeSpan.FromSeconds(4)};
+        var t=new DispatcherTimer{Interval=TimeSpan.FromSeconds(seconds)};
         t.Tick+=(_,_)=>Close();
-        Loaded+=(_,_)=>{ Top=SystemParameters.WorkArea.Bottom-ActualHeight-24; t.Start(); };
+        Loaded+=(_,_)=>{ Top=SystemParameters.WorkArea.Bottom-ActualHeight-bottom; t.Start(); };
         Closed+=(_,_)=>t.Stop();
     }
 }

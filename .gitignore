@@ -1,0 +1,28 @@
+bin/
+obj/
+artifacts/
+.vs/
+*.user
+*.suo
+*.log
+TestResults/
+
+# Local workspace and project notes
+.idea/
+.vscode/
+*_master_prompt.md
+
+# Per-user data and local credentials
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+*.pem

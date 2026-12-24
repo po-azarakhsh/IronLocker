@@ -114,7 +114,8 @@ internal sealed class TimerView : StackPanel
         var icon=Surface(Glyph(focus?"\uE916":"\uE823",19,accent),10,focus?"Selected":"Hover",12);
         var heading=Pair(Row(icon.Space(r:12),H(kind.ToString())),
             Tag(active?"●  Running":session==null?"Ready":"Stopped",active?accent:"Dim"));
-        var time=Center(Digits(session,42,active?accent:"Ink")).Space(t:4);
+        var time=Center(Digits(active?session:null,42,active?accent:"Ink")).Space(t:4);
+        time.Name=kind+"Clock";
         var note=Center(Text(session==null?(focus?"Start when you begin working":"Starts when you stop Focus"):
             active?"Started at "+TimeOf(session.Start.Local):"Last session ended at "+TimeOf(session.Stop!.Value),13,"Dim")).Space(b:10);
         var action=focus ? (active?TimerAction.StopFocus:TimerAction.StartFocus) :

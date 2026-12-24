@@ -148,6 +148,9 @@ public partial class MainWindow
         await Until(()=>timerView.Report?.Active?.Kind==TimerKind.Focus);
         await render("Timer");
         string Value(string name)=>Children<TextBlock>(Body).Single(t=>t.Name==name).Text;
+        if(Value("BreakClock")!="00:00:00" || Value("FocusClock")=="00:00:00" ||
+            timerView.Report!.Break?.DurationMs!=300000)
+            throw new Exception("Starting Focus should clear the break clock and retain the five-minute break.");
         var minutes=Children<TextBox>(Body).Single(t=>t.Name=="FocusReminderMinutes");
         var save=Children<Button>(Body).Single(b=>b.Name=="SaveFocusReminder");
         var toggle=Children<CheckBox>(Body).Single(b=>b.Name=="FocusReminderEnabled");
@@ -197,15 +200,23 @@ public partial class MainWindow
         Scroller.ScrollToTop();
         Click("StopFocus");
         await Until(()=>timerView.Report?.Active?.Kind==TimerKind.Break);
+        if(Value("FocusClock")!="00:00:00" || timerView.Report!.Focus?.DurationMs is not > 0)
+            throw new Exception("Stopping Focus should clear the clock and preserve its recorded duration.");
         if(Value("FocusReminderStatus")!="Starts with Focus")
             throw new Exception("Taking a break did not reset the Focus reminder.");
         Click("StartFocus");
         await Until(()=>timerView.Report?.Active?.Kind==TimerKind.Focus);
         Click("StartBreak");
         await Until(()=>timerView.Report?.Active?.Kind==TimerKind.Break);
+        await Until(()=>Value("BreakClock")!="00:00:00");
         Click("StopBreak");
         await Until(()=>timerView.Report is { Active:null,More:true });
+        if(Value("BreakClock")!="00:00:00" || Value("FocusClock")!="00:00:00" ||
+            timerView.Report!.Break?.DurationMs is not >= 1000)
+            throw new Exception("Stopping Break should clear both clocks and preserve the break duration.");
         var all=timerView.Report!.HistoryAt(activity.Now).AllTime;
+        if(Value("FocusAllTime")!=TimerView.Time(all.FocusMs) || Value("BreakAllTime")!=TimerView.Time(all.BreakMs))
+            throw new Exception("Resetting the clocks changed the cumulative totals.");
         var initial=timerView.Report.Rows[0].Id;
         Click("Older");
         await Until(()=>timerView.Report!.Rows[0].Id!=initial);

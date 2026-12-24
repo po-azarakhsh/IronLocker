@@ -1,7 +1,7 @@
 [Setup]
 AppId={{352DB55D-E6B4-4493-9FF6-203639F6E6D2}
 AppName=IronLock
-AppVersion=1.2.3
+AppVersion=1.2.4
 AppPublisher=IronLock
 DefaultDirName={autopf}\IronLock
 DisableDirPage=yes

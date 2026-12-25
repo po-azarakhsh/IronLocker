@@ -263,40 +263,98 @@ public partial class MainWindow
     private async void PassDialog(LockSession s)
     {
         if(!await Send(new(Op.PreparePass,s.Id)))return;
+        if(state.Sessions.Find(x=>x.Id==s.Id) is {} live)ShowPass(live);
+    }
+
+    private void ShowPass(LockSession s)
+    {
         var whole=Toggle("Release entire profile",s.Profile.Study);
         var items=LockTimerStateMachine.Items(s.Profile).Where(i=>i!="*")
             .Select(i=>(key:i,box:Toggle(i.StartsWith("app:")?i[4..]:i,false).Space(b:8))).ToArray();
         var list=Stack(items.Select(p=>p.box).ToArray());
         var groups=Wrap();
-        foreach(var preset in BuiltInPresets.All.Where(x=>x.Selected(s.Profile)))
+        var scroll=new ScrollViewer {Content=Stack(groups.Space(b:8),list),MaxHeight=280,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+        bool sending=false;
+        var summary=Text("",13,"Dim");
+        var warning=Text("",13,"Amber");
+        var button=Btn("Activate allowance",null,true);
+        foreach(var preset in BuiltInPresets.All)
         {
             var keys=preset.Sites.Concat(preset.Apps.Select(x=>x.Key)).ToHashSet();
+            var matches=items.Where(entry=>keys.Contains(entry.key)).ToArray();
+            if(matches.Length<2)continue;
             groups.Children.Add(Link("Select "+preset.Name,()=>{
-                foreach(var entry in items)entry.box.IsChecked=keys.Contains(entry.key);
+                foreach(var entry in matches)entry.box.IsChecked=true;
+                Update();
             }).Space(r:6,b:4));
         }
-        var scroll=new ScrollViewer {Content=Stack(groups.Space(b:8),list),MaxHeight=280,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-        void Enable()=>scroll.Visibility=whole.IsChecked==true?Visibility.Collapsed:Visibility.Visible;
-        whole.Click+=(_,_)=>Enable(); Enable();
+        string[] SelectedItems()=>whole.IsChecked==true?LockTimerStateMachine.Items(s.Profile):
+            items.Where(x=>x.box.IsChecked==true).Select(x=>x.key).ToArray();
+        whole.Click+=(_,_)=>Update();
+        foreach(var item in items)item.box.Click+=(_,_)=>Update();
         var note=Field("",180);
-        var button=Btn("Activate allowance",null,true);
         var w=Dialog("Usage allowance",Stack(Text($"{ShortTime(s.Bank)} remaining · {s.Pass.Uses-s.Uses} use(s) left",14,"Dim"),
-            whole.Space(t:16,b:14),scroll,Label("What do you need to do? (optional)").Space(t:14,b:7),note.Space(b:15),button));
+            whole.Space(t:16,b:14),scroll,summary.Space(t:10),warning.Space(t:6),
+            Label("What do you need to do? (optional)").Space(t:14,b:7),note.Space(b:15),button));
         var countdown=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(250)};
         void Update()
         {
+            scroll.Visibility=whole.IsChecked==true?Visibility.Collapsed:Visibility.Visible;
             var live=state.Sessions.Find(x=>x.Id==s.Id);
-            button.IsEnabled=live?.Guard==0;
-            button.Content=live==null?"Lock ended":live.Guard>0?$"Wait {live.Guard} seconds":"Activate allowance";
+            var selected=SelectedItems();
+            var names=string.Join(", ",selected.Select(k=>k.StartsWith("app:")?k[4..]:k));
+            summary.Text=whole.IsChecked==true?"All rules in this profile":selected.Length==0?
+                "Choose one or more items. Group buttons add to your selection.":
+                $"{selected.Length} selected · "+(names.Length>92?names[..90]+"…":names);
+            summary.ToolTip=names;
+            warning.Text=PassAccess.Warning(state,s,selected)??"";
+            warning.Visibility=warning.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
+            button.IsEnabled=!sending && live?.Guard==0 && selected.Length>0;
+            button.Content=sending?"Activating…":live==null?"Lock ended":live.Guard>0?$"Wait {live.Guard} seconds":"Activate allowance";
         }
         countdown.Tick+=(_,_)=>Update(); Update(); countdown.Start();
         button.Click+=async (_,_)=>{
-            var selected=whole.IsChecked==true?LockTimerStateMachine.Items(s.Profile):
-                items.Where(x=>x.box.IsChecked==true).Select(x=>x.key).ToArray();
-            if(await Send(new(Op.ActivatePass,s.Id,Items:selected,Text:note.Text)))w.Close();
+            if(sending)return;
+            var selected=SelectedItems();
+            sending=true;
+            w.IsEnabled=false;
+            Update();
+            if(!await Send(new(Op.ActivatePass,s.Id,Items:selected,Text:note.Text)))
+            {
+                sending=false;
+                w.IsEnabled=true;
+                Update();
+                return;
+            }
+            if(w.IsVisible)w.Close();
+            if(!client.Local)await CheckWebPass(s.Id,selected);
         };
         w.ShowDialog();
         countdown.Stop();
+    }
+
+    private async Task CheckWebPass(Guid id,string[] selected)
+    {
+        var sites=selected.Where(k=>k!="*" && !k.StartsWith("app:")).ToArray();
+        if(sites.Length==0)return;
+        bool Running()=>state.Sessions.Any(s=>s.Id==id && s.Released.SequenceEqual(selected));
+        // The service saves the pass before its worker reconciles hosts and policy.
+        string? pending=null;
+        foreach(var delay in new[]{350,650,1200,1800})
+        {
+            await Task.Delay(delay);
+            if(!IsLoaded || !Running())return;
+            var blocked=sites.FirstOrDefault(site=>state.Sessions.Any(s=>s.Effective.Blocks(site)));
+            if(blocked!=null){Toast($"Another lock still blocks {blocked.Split('/')[0]}.");return;}
+            pending=await Task.Run(()=>PassAccess.Pending(sites));
+            if(!IsLoaded || !Running())return;
+            if(pending==null)
+            {
+                Toast("Pass active. Reload the page. If it stays blocked, restart the browser.");
+                return;
+            }
+        }
+        Toast("Pass active. "+pending);
     }
 }
 
@@ -321,6 +379,7 @@ internal sealed class AllowanceHudWindow:Window
         string target=s.Released.Length==1?s.Released[0].Replace("app:",""):s.Profile.Name;
         if(target.Length>17)target=target[..15]+"…";
         label.Text=$"{target}  ·  {Ui.Clock(s.PassLeft)}";
+        label.ToolTip=string.Join("\n",s.Released.Select(x=>x=="*"?"Study mode":x.Replace("app:","")));
         label.Foreground=Brush(s.PassLeft<=60?"Red":s.PassLeft<=300?"Amber":"Green");
         bool warn=last>60 && s.PassLeft<=60;
         last=s.PassLeft;

@@ -12,7 +12,7 @@ public partial class MainWindow : Window
     private readonly ActivityTracker activity;
     private readonly DispatcherTimer timer = new() { Interval=TimeSpan.FromSeconds(1) };
     private readonly bool test;
-    private State state = new();
+    private volatile State state = new();
     private Guid current;
     private Guid selectedSession;
     private int page;
@@ -92,7 +92,7 @@ public partial class MainWindow : Window
         observing=true;
         try
         {
-            var result = await Task.Run(()=>BrowserTabSweeper.Observe(snapshot));
+            var result = await Task.Run(()=>BrowserTabSweeper.Observe(snapshot,()=>state));
             if (snapshot.Budgets.Count>0) await client.Send(new(Op.Foreground,Items:result.Profiles));
             if (result.Closed) await client.Send(new(Op.TabBlocked));
         }

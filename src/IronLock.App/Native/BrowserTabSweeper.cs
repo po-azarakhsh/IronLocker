@@ -32,7 +32,8 @@ internal static class BrowserTabSweeper
     }
 
     // No global keystrokes: invoke only a verified selected tab's own Close button.
-    private static bool Close(AutomationElement root, IntPtr hwnd, AutomationElement bar, string before)
+    private static bool Close(AutomationElement root, IntPtr hwnd, AutomationElement bar, string before,
+        Func<bool> stillBlocked)
     {
         var tabs = root.FindAll(TreeScope.Descendants,Is(ControlType.TabItem)).Cast<AutomationElement>()
             .Where(t => !t.Current.IsOffscreen && InBrowserChrome(t)).ToArray();
@@ -44,12 +45,12 @@ internal static class BrowserTabSweeper
             .FirstOrDefault(x=>x.Current.Name is "Close tab" or "Close" || x.Current.AutomationId == "TabCloseButton");
         if (close == null || !close.TryGetCurrentPattern(InvokePattern.Pattern,out var invoke) ||
             bar.Current.HasKeyboardFocus || ((ValuePattern)bar.GetCurrentPattern(ValuePattern.Pattern)).Current.Value != before ||
-            GetForegroundWindow() != hwnd) return false;
+            GetForegroundWindow() != hwnd || !stillBlocked()) return false;
         ((InvokePattern)invoke).Invoke();
         return true;
     }
 
-    public static (string[] Profiles,bool Closed) Observe(State state)
+    public static (string[] Profiles,bool Closed) Observe(State state,Func<State> latest)
     {
         List<string> profiles = [];
         bool closed = false;
@@ -70,7 +71,9 @@ internal static class BrowserTabSweeper
                 string raw = ((ValuePattern)value).Current.Value;
                 if (raw.Length == 0 || raw.Contains(' ')) return ([],false);
                 address = DomainNormalizer.Normalize(raw.Split('?','#')[0]);
-                if (state.Sessions.Any(x=>x.Effective.Blocks(address))) closed = Close(root,hwnd,bar,raw);
+                // UI Automation can take longer than a pass activation or expiry.
+                bool Blocked(State snapshot)=>snapshot.Sessions.Any(x=>x.Effective.Blocks(address));
+                if (Blocked(state)) closed = Close(root,hwnd,bar,raw,()=>Blocked(latest()));
             }
             AppRule? app = null;
             if (!browser && state.Budgets.Count > 0) app = ProcessFingerprintMatcher.Inspect(process.MainModule!.FileName,false);

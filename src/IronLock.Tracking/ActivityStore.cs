@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 
@@ -43,6 +44,10 @@ public sealed partial class ActivityStore : IDisposable
                     day INTEGER NOT NULL, kind INTEGER NOT NULL, name TEXT NOT NULL, ms INTEGER NOT NULL,
                     PRIMARY KEY(day,kind,name));
                 CREATE TABLE IF NOT EXISTS preferences (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS timer_categories (
+                    id INTEGER PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE);
+                CREATE TABLE IF NOT EXISTS timer_session_categories (
+                    session_id INTEGER PRIMARY KEY, category_id INTEGER NOT NULL, prior_focus_ms INTEGER NOT NULL);
                 """);
             setup.ExecuteNonQuery();
             using var preference=Command("SELECT value FROM preferences WHERE name='track_usage'");
@@ -71,12 +76,12 @@ public sealed partial class ActivityStore : IDisposable
 
     private TimerSession? Latest(TimerKind? kind, SqliteTransaction? tx=null)
     {
-        using var cmd=Command(kind==null
-            ? "SELECT * FROM timer_sessions WHERE stopped IS NULL"
-            : "SELECT * FROM timer_sessions WHERE kind=$kind ORDER BY id DESC LIMIT 1",tx);
+        using var cmd=Command(TaggedSessions+(kind==null
+            ? " WHERE stopped IS NULL"
+            : " WHERE kind=$kind ORDER BY t.id DESC LIMIT 1"),tx);
         if (kind!=null) cmd.Parameters.AddWithValue("$kind",(int)kind);
         using var reader=cmd.ExecuteReader();
-        return reader.Read() ? Read(reader) : null;
+        return reader.Read() ? ReadTagged(reader) : null;
     }
 
     public TimerReport Timers(int page=0)
@@ -86,25 +91,29 @@ public sealed partial class ActivityStore : IDisposable
         {
             // Sessions are appended in order, and only the newest row can be
             // open. Replay the existing log once, then only newly stopped rows.
-            using (var history=Command("SELECT * FROM timer_sessions WHERE id > $after AND stopped IS NOT NULL ORDER BY id"))
+            using (var history=Command(TaggedSessions+" WHERE t.id > $after AND stopped IS NOT NULL ORDER BY t.id"))
             {
                 history.Parameters.AddWithValue("$after",lastCompleted);
                 using var entries=history.ExecuteReader();
                 while(entries.Read())
                 {
-                    var entry=Read(entries);
+                    var entry=ReadTagged(entries);
+                    var bucket=categoryTotals.GetValueOrDefault(entry.CategoryId,TimerHistory.Empty);
+                    categoryTotals=categoryTotals.SetItem(entry.CategoryId,
+                        bucket.Add(entry.Kind,entry.Start.Local,entry.Stop!.Value,entry.DurationMs!.Value));
                     completed=completed.Add(entry.Kind,entry.Start.Local,entry.Stop!.Value,entry.DurationMs!.Value);
                     lastCompleted=entry.Id;
                 }
             }
             List<TimerSession> rows=[];
-            using var cmd=Command("SELECT * FROM timer_sessions ORDER BY id DESC LIMIT $size OFFSET $skip");
+            using var cmd=Command(TaggedSessions+" ORDER BY t.id DESC LIMIT $size OFFSET $skip");
             cmd.Parameters.AddWithValue("$size",PageSize+1);
             cmd.Parameters.AddWithValue("$skip",(long)page*PageSize);
             using (var result=cmd.ExecuteReader())
-                while(result.Read()) rows.Add(Read(result));
+                while(result.Read()) rows.Add(ReadTagged(result));
             return new(Latest(TimerKind.Focus),Latest(TimerKind.Break),rows.Take(PageSize).ToArray(),rows.Count>PageSize)
-                { Completed=completed, Reminder=reminder };
+                { Completed=completed, Reminder=reminder, Categories=ReadCategories(),
+                  SelectedCategoryId=SelectedCategory(), CategoryTotals=categoryTotals };
         }
     }
 
@@ -117,27 +126,8 @@ public sealed partial class ActivityStore : IDisposable
             if (active?.Id!=expectedActiveId)
                 throw new InvalidOperationException("The timer changed. Refresh and try again.");
             var next=TimerSession.Next(active?.Kind,action);
-            string stamp=now.Local.ToString("O",CultureInfo.InvariantCulture);
-            if (active!=null)
-            {
-                using var stop=Command("UPDATE timer_sessions SET stopped=$stamp,elapsed=$ms WHERE id=$id",tx);
-                stop.Parameters.AddWithValue("$stamp",stamp);
-                stop.Parameters.AddWithValue("$ms",active.Elapsed(now));
-                stop.Parameters.AddWithValue("$id",active.Id);
-                stop.ExecuteNonQuery();
-            }
-            if (next!=null)
-            {
-                using var start=Command("""
-                    INSERT INTO timer_sessions(kind,started,tick,boot)
-                    VALUES($kind,$stamp,$tick,$boot)
-                    """,tx);
-                start.Parameters.AddWithValue("$kind",(int)next);
-                start.Parameters.AddWithValue("$stamp",stamp);
-                start.Parameters.AddWithValue("$tick",now.Tick);
-                start.Parameters.AddWithValue("$boot",now.Boot);
-                start.ExecuteNonQuery();
-            }
+            if (active!=null) StopSession(active,now,tx);
+            if (next!=null) StartSession(next.Value,now,SelectedCategory(tx),0,tx);
             tx.Commit();
             reminderFocus=null;
             lastInterval=0;

@@ -94,6 +94,9 @@ public partial class MainWindow
         chart.Children.Add(Line().Space(b:7));
         chart.Children.Add(Columns(0,columns.Select(c=>Stack(Center(c.Day),Center(c.Rate).Space(t:3))).ToArray()));
         TimerReport? timers=null;
+        var byCategory=new CategoryBreakdown();
+        var topics=Surface(byCategory).Space(b:16);
+        topics.Visibility=Visibility.Collapsed;
         var passes=Text("",13,"Dim").Space(t:7,b:16);
         void Update()
         {
@@ -101,6 +104,12 @@ public partial class MainWindow
             var today=DateOnly.FromDateTime(now.Local.Date);
             var period=(timers?.HistoryAt(now)??TimerHistory.Empty)
                 .Ending(today,7,timers==null?null:activity.LockTimes);
+            var categories=timers?.CategoriesAt(now)??[];
+            if(timers!=null)
+            {
+                byCategory.Update(categories,period);
+                topics.Visibility=Visibility.Visible;
+            }
             var stats=period.Days.Select(d=>state.Stats.GetValueOrDefault(d.Date)??new()).ToArray();
             time.Text=ShortTime(stats.Sum(x=>x.Seconds));
             attempts.Text=stats.Sum(x=>x.Attempts).ToString();
@@ -120,7 +129,7 @@ public partial class MainWindow
                 c.Attempts.Height=plot.Height*stats[i].Attempts/maxAttempts;
                 c.Day.Text=day.Date==today?"Today":Day((int)day.Date.DayOfWeek);
                 c.Rate.Text=ProductivityLine.Percent(day.ProductivityRate);
-                groups[i].ToolTip=c.Rate.ToolTip=timers==null?"Timer history unavailable":ProductivityLine.Details(day);
+                groups[i].ToolTip=c.Rate.ToolTip=timers==null?"Timer history unavailable":CategoryBreakdown.Details(day,categories);
             }
         }
         var pulse=new DispatcherTimer { Interval=TimeSpan.FromSeconds(1) };
@@ -137,7 +146,7 @@ public partial class MainWindow
         if (state.History.Count==0) history.Children.Add(Text("Completed locks and allowance notes will appear here.",14,"Dim"));
         foreach(var log in state.History)
             history.Children.Add(Stack(Line(),Pair(Text(log.Description),Text(log.When.ToString("MMM d   HH:mm",System.Globalization.CultureInfo.InvariantCulture),12,"Dim").Space(l:15)).Space(t:11,b:11)));
-        return Stack(values.Space(b:16),Surface(chart).Space(b:16),Surface(history));
+        return Stack(values.Space(b:16),Surface(chart).Space(b:16),topics,Surface(history));
     }
 
     private FrameworkElement Settings()

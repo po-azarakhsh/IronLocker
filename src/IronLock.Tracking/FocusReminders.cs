@@ -46,7 +46,7 @@ public sealed partial class ActivityStore
             cmd.Parameters.AddWithValue("$enabled", settings.Enabled ? 1 : 0);
             cmd.ExecuteNonQuery();
             reminder = settings;
-            lastInterval = reminderFocus?.Elapsed(now) / settings.IntervalMs;
+            lastInterval = reminderFocus?.ContinuousElapsed(now) / settings.IntervalMs;
         }
     }
 
@@ -58,7 +58,7 @@ public sealed partial class ActivityStore
         try
         {
             if (disposed || !reminder.Enabled || reminderFocus == null) return null;
-            long interval = reminderFocus.Elapsed(now) / reminder.IntervalMs;
+            long interval = reminderFocus.ContinuousElapsed(now) / reminder.IntervalMs;
             if (lastInterval == null) lastInterval = interval;
             if (interval <= lastInterval) return null;
             // A delayed tick can cross several boundaries. Notify just once.

@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace IronLock.Tracking;
 
 public enum TimerKind { Focus, Break }
@@ -10,6 +12,12 @@ public readonly record struct Moment(DateTimeOffset Local, long Tick, string Boo
 
 public sealed record TimerSession(long Id, TimerKind Kind, Moment Start, DateTimeOffset? Stop, long? DurationMs)
 {
+    public long CategoryId { get; init; }
+    internal long PriorFocusMs { get; init; }
+    // The main clock and reminder continue across topic changes. History and
+    // the session log count only this segment's Elapsed time.
+    public long ContinuousElapsed(Moment now) => PriorFocusMs + Elapsed(now);
+
     public long Elapsed(Moment now)
     {
         if (DurationMs.HasValue) return DurationMs.Value;
@@ -32,6 +40,17 @@ public sealed record TimerSession(long Id, TimerKind Kind, Moment Start, DateTim
 
 public sealed record TimerReport(TimerSession? Focus, TimerSession? Break, TimerSession[] Rows, bool More)
 {
+    public TimerCategory[] Categories { get; init; } = [TimerCategory.Uncategorized];
+    public long SelectedCategoryId { get; init; }
+    internal ImmutableDictionary<long,TimerHistory> CategoryTotals { get; init; } = ImmutableDictionary<long,TimerHistory>.Empty;
+    public CategoryHistory[] CategoriesAt(Moment now) => Categories.Select(category =>
+    {
+        var totals=CategoryTotals.GetValueOrDefault(category.Id,TimerHistory.Empty);
+        if(Active is {} active && active.CategoryId==category.Id)
+            totals=totals.Add(active.Kind,active.Start.Local,now.Local,active.Elapsed(now));
+        return new CategoryHistory(category,totals);
+    }).ToArray();
+
     public FocusReminderSettings Reminder { get; init; } = new();
     public TimerSession? Active => Focus is { Stop:null } ? Focus : Break is { Stop:null } ? Break : null;
     internal TimerHistory Completed { get; init; } = TimerHistory.Empty;

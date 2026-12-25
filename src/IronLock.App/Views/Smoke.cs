@@ -28,12 +28,12 @@ public partial class MainWindow
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Capture(this,name);
             }
-            void Modal(string name,Action show)
+            void Modal(string name,Action show,Action<Window>? check=null)
             {
                 Exception? error=null;
                 Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>{
                     var w=OwnedWindows.Cast<Window>().Single();
-                    try { Capture(w,name); } catch(Exception ex){error=ex;} finally { w.Close(); }
+                    try { check?.Invoke(w); Capture(w,name); } catch(Exception ex){error=ex;} finally { w.Close(); }
                 }));
                 show();
                 if (error!=null) throw error;
@@ -48,9 +48,30 @@ public partial class MainWindow
             await Send(new(Op.Start,Selected.Id,Options:new(60,Pass:new(30))));
             var s=state.Sessions.Single();
             Modal("manage",()=>Manage(s));
-            await Send(new(Op.Add,s.Id,new(){Sites=["reddit.com"]}));
+            await Send(new(Op.Add,s.Id,new(){Sites=["reddit.com","www.linkedin.com"]}));
             await Send(new(Op.Extend,s.Id,Minutes:15));
             await Send(new(Op.PreparePass,s.Id));
+            const string linkedIn="www.linkedin.com";
+            if(PassAccess.Check([linkedIn],["# 0.0.0.0 "+linkedIn,":: x.com"],_=>[])!=null ||
+                PassAccess.Check([linkedIn],[":: "+linkedIn],_=>[])?.Contains("hosts")!=true ||
+                PassAccess.Check([linkedIn],[],key=>key==@"Google\Chrome\URLBlocklist"?[linkedIn]:[])?.Contains("Chrome")!=true ||
+                PassAccess.Check([linkedIn],[],key=>key.EndsWith(@"\Block")?[DomainNormalizer.Firefox(linkedIn)]:[])?.Contains("Firefox")!=true)
+                throw new Exception("Incorrect pass diagnostics.");
+            Modal("Pass-selection",()=>ShowPass(Active!),w=>{
+                var boxes=Children<CheckBox>(w).ToArray();
+                CheckBox Find(string key)=>boxes.Single(b=>b.Content as string==key);
+                Find("www.linkedin.com").IsChecked=true;
+                foreach(string group in new[]{"Select Telegram","Select WhatsApp"})
+                    Children<Button>(w).Single(b=>b.Content as string==group).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if(Find("www.linkedin.com").IsChecked!=true || Find("telegram.exe").IsChecked!=true ||
+                    Find("whatsapp.root.exe").IsChecked!=true || Find("reddit.com").IsChecked!=false)
+                    throw new Exception("Pass group changed unrelated selections.");
+                var second=new LockSession { Profile=new(){Name="Other",Sites=["linkedin.com"]} };
+                var overlapping=new State { Sessions=[Active!,second] };
+                if(PassAccess.Warning(overlapping,Active!,["www.linkedin.com"])?.Contains("Other")!=true ||
+                    PassAccess.Warning(state,Active!,["www.linkedin.com"])!=null)
+                    throw new Exception("Incorrect warning about an overlapping pass.");
+            });
             var activate=new Request(Op.ActivatePass,s.Id,Items:["app:telegram.exe","web.telegram.org"]);
             try { await client.Send(activate); throw new Exception("Premature pass accepted."); }
             catch (InvalidOperationException) { }
@@ -120,16 +141,22 @@ public partial class MainWindow
         await activity.Read(db=>
         {
             Moment Before(int seconds)=>new(now.Local.AddSeconds(-seconds),now.Tick-1000L*seconds,now.Boot);
+            var study=db.CreateCategory("Nonlinear Dynamics",null,now).SelectedCategoryId;
+            var code=db.CreateCategory("Programming",null,now).SelectedCategoryId;
+            var writing=db.CreateCategory("Writing",null,now).SelectedCategoryId;
             int[] work=[85, 125, 62, 0, 98, 134, 74, 112, 82, 0, 69, 108, 157, 125];
             for(int i=0;i<work.Length;i++)
             {
                 if(work[i]==0)continue;
                 var day=new DateTimeOffset(now.Local.Date.AddDays(i-work.Length).AddHours(9),now.Local.Offset);
                 Moment At(int minutes)=>new(day.AddMinutes(minutes),minutes*60000L,"sample");
+                db.SelectCategory(i%2==0?study:writing,null,At(0));
                 var focus=db.Switch(TimerAction.StartFocus,null,At(0));
+                if(i%3!=0)focus=db.SelectCategory(code,focus.Active!.Id,At(work[i]*2/3));
                 var rest=db.Switch(TimerAction.StopFocus,focus.Active!.Id,At(work[i]));
                 db.Switch(TimerAction.StopBreak,rest.Active!.Id,At(work[i]+10+i*2));
             }
+            db.SelectCategory(study,null,Before(3012));
             var start=db.Switch(TimerAction.StartFocus,null,Before(3012));
             var pause=db.Switch(TimerAction.StopFocus,start.Active!.Id,Before(312));
             db.Switch(TimerAction.StartFocus,pause.Active!.Id,Before(12));
@@ -148,6 +175,13 @@ public partial class MainWindow
         await Until(()=>timerView.Report?.Active?.Kind==TimerKind.Focus);
         await render("Timer");
         string Value(string name)=>Children<TextBlock>(Body).Single(t=>t.Name==name).Text;
+        if(Value("CategoryAllTime")=="00:00:00")throw new Exception("Missing selected category focus total.");
+        Scroller.ScrollToVerticalOffset(460);
+        await render("Timer-categories");
+        Click("CategoryDetails1");
+        await render("Timer-daily");
+        Click("CategoryDetails1");
+        Scroller.ScrollToTop();
         if(Value("BreakClock")!="00:00:00" || Value("FocusClock")=="00:00:00" ||
             timerView.Report!.Break?.DurationMs!=300000)
             throw new Exception("Starting Focus should clear the break clock and retain the five-minute break.");
@@ -185,7 +219,7 @@ public partial class MainWindow
             timerView.Report!.HistoryAt(activity.Now).AllTime.BreakMs))
             throw new Exception("Break total differs from recorded history.");
         Click("HistoryTable");
-        Scroller.ScrollToVerticalOffset(340);
+        Scroller.ScrollToVerticalOffset(450);
         await render("Timer-table");
         Click("EarlierDays");
         if(!Children<Button>(Body).Single(b=>b.Name=="LaterDays").IsEnabled)
@@ -204,8 +238,25 @@ public partial class MainWindow
             throw new Exception("Stopping Focus should clear the clock and preserve its recorded duration.");
         if(Value("FocusReminderStatus")!="Starts with Focus")
             throw new Exception("Taking a break did not reset the Focus reminder.");
+        Click("NewCategory");
+        Children<TextBox>(Body).Single(t=>t.Name=="CategoryName").Text="Reading";
+        Click("SaveCategory");
+        await Until(()=>timerView.Report!.Categories.Length==5);
+        if(timerView.Report!.Active?.CategoryId!=1 || timerView.Report.SelectedCategoryId!=4)
+            throw new Exception("Changing category moved the running break.");
+        Click("RenameCategory");
+        Click("Cancel");
+        Click("RenameCategory");
+        Children<TextBox>(Body).Single(t=>t.Name=="CategoryName").Text="Reading notes";
+        Click("SaveCategory");
+        await Until(()=>timerView.Report!.Categories.Any(c=>c.Name=="Reading notes"));
         Click("StartFocus");
         await Until(()=>timerView.Report?.Active?.Kind==TimerKind.Focus);
+        if(timerView.Report!.Active!.CategoryId!=4)throw new Exception("Wrong category on start.");
+        Children<ComboBox>(Body).Single(c=>c.Name=="TimerCategory").SelectedIndex=1;
+        await Until(()=>timerView.Report!.Active?.CategoryId==1);
+        if(timerView.Report!.Rows[1].CategoryId!=4 || timerView.Report.Rows[1].Kind!=TimerKind.Focus)
+            throw new Exception("Changing category interrupted Focus.");
         Click("StartBreak");
         await Until(()=>timerView.Report?.Active?.Kind==TimerKind.Break);
         await Until(()=>Value("BreakClock")!="00:00:00");

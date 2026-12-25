@@ -48,6 +48,37 @@ public class CoreTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LinkedInPassReleasesFeedAndRestoresHostsOnRelock(bool parentRule)
+    {
+        const string host="www.linkedin.com";
+        var s=Start(new(60,Pass:new(5,Guard:false)));
+        Send(new(Op.Add,s.Id,new(){Sites=parentRule?["linkedin.com",host]:[host]}));
+        var before=EnforcementPlan.From([s.Effective]);
+        var file=HostsFileRewriter.Rewrite([],before.Hosts);
+        Assert.Contains(host,before.Hosts);
+        Send(new(Op.PreparePass,s.Id));
+        Send(new(Op.ActivatePass,s.Id,Items:[host]));
+        var plan=EnforcementPlan.From([s.Effective]);
+        Assert.False(s.Effective.Blocks(host+"/feed"));
+        Assert.True(s.Effective.Blocks("x.com"));
+        Assert.DoesNotContain(host,plan.Block);
+        Assert.DoesNotContain(host,plan.Hosts);
+        Assert.Contains("x.com",plan.Hosts);
+        if(parentRule)
+        {
+            Assert.Contains(host,plan.Allow);
+            Assert.True(s.Effective.Blocks("jobs.linkedin.com"));
+        }
+        var open=HostsFileRewriter.Rewrite(file,plan.Hosts);
+        Assert.DoesNotContain(" "+host+"\r\n",System.Text.Encoding.Latin1.GetString(open));
+        Send(new(Op.Relock,s.Id));
+        Assert.True(s.Effective.Blocks(host+"/feed"));
+        Assert.Equal(file,HostsFileRewriter.Rewrite(open,EnforcementPlan.From([s.Effective]).Hosts));
+    }
+
+    [Theory]
     [InlineData(30)]
     [InlineData(45)]
     public void TargetedPass(int minutes)

@@ -22,6 +22,8 @@ internal sealed class TimerHistoryView
     private readonly ContentControl body=new() { HorizontalContentAlignment=HorizontalAlignment.Stretch };
     private readonly Button older,newer,chart,table;
     private TimerHistory history=TimerHistory.Empty;
+    private CategoryHistory[] categories=[];
+    private readonly CategoryBreakdown breakdown=new();
     private LockHistory? lockTimes;
     private DateOnly today,end;
     private int length=7;
@@ -70,7 +72,8 @@ internal sealed class TimerHistoryView
         var summary=Columns(8,Statistic("Focus",focus,"Accent"),Statistic("Break",pause,"Green"),
             Statistic("Timer total",total),Statistic("Days in rate",matched),Stack(heading,rate.Space(t:3)));
         var title=Row(H("History").Space(r:16),modes);
-        Panel=Surface(Stack(Pair(title,controls),summary.Space(t:10,b:12),body),19);
+        Panel=Surface(Stack(Pair(title,controls),summary.Space(t:10,b:12),body,
+            Line().Space(t:14,b:14),breakdown),19);
         Panel.Padding=new(19,14,19,14);
     }
 
@@ -107,18 +110,19 @@ internal sealed class TimerHistoryView
         return Stack(heading,value.Space(t:3));
     }
 
-    public void Update(TimerHistory data,DateOnly date,LockHistory? locks)
+    public void Update(TimerHistory data,DateOnly date,LockHistory? locks,CategoryHistory[] topics)
     {
-        bool rollover=today!=date;
+        bool rollover=today!=date || !categories.Select(x=>x.Category).SequenceEqual(topics.Select(x=>x.Category));
         if(end==today || end>date)end=date;
         history=data;
+        categories=topics;
         lockTimes=locks;
         today=date;
         var current=history.Day(today,locks);
         dayFocus.Text=Time(current.Time.FocusMs);
         dayLock.Text=ProductivityLine.LockTime(current.LockMs);
         dayRate.Text=ProductivityLine.Percent(current.ProductivityRate);
-        TodayPanel.ToolTip=ProductivityLine.Details(current)+"\nTaking a break keeps all locks in effect.";
+        TodayPanel.ToolTip=CategoryBreakdown.Details(current,categories)+"\nTaking a break keeps all locks in effect.";
         Refresh(rollover);
     }
 
@@ -156,6 +160,7 @@ internal sealed class TimerHistoryView
         rate.Text=ProductivityLine.Percent(period.ProductivityRate);
         matched.ToolTip=rate.ToolTip=periodLabel.ToolTip=ProductivityLine.Summary(period);
         updateBody(period);
+        breakdown.Update(categories,period);
     }
 
     private Action<TimerPeriod> BuildTable(TimerPeriod period)
@@ -193,7 +198,7 @@ internal sealed class TimerHistoryView
                 labels[i].Total.Text=Time(day.Time.TotalMs);
                 labels[i].Lock.Text=ProductivityLine.LockTime(day.LockMs);
                 labels[i].Rate.Text=ProductivityLine.Percent(day.ProductivityRate);
-                labels[i].Rate.ToolTip=ProductivityLine.Details(day);
+                labels[i].Focus.ToolTip=labels[i].Break.ToolTip=labels[i].Rate.ToolTip=CategoryBreakdown.Details(day,categories);
             }
         };
     }
@@ -237,12 +242,12 @@ internal sealed class TimerHistoryView
             scale[i]=tick;
             plot.Children.Add(tick.Space(t:PlotHeight*(2-i)/2d));
         }
-        var bars=new List<(Border Focus,Border Break,StackPanel Group)>();
+        var bars=new List<(CategoryBreakdown.FocusBar Focus,Border Break,StackPanel Group)>();
         bool dense=length>7;
         for(int i=0;i<length;i++)
         {
             var date=period.Days[i].Date;
-            var f=new Border { Background=Brush("Accent"), CornerRadius=new(3,3,0,0),VerticalAlignment=VerticalAlignment.Bottom };
+            var f=new CategoryBreakdown.FocusBar { VerticalAlignment=VerticalAlignment.Bottom };
             var b=new Border { Background=Brush("Green"), CornerRadius=new(3,3,0,0),VerticalAlignment=VerticalAlignment.Bottom };
             var pair=Columns(dense?1:4,f,b);
             pair.Height=PlotHeight;
@@ -281,7 +286,8 @@ internal sealed class TimerHistoryView
                 var (f,b,group)=bars[i];
                 f.Height=Height(day.Time.FocusMs);
                 b.Height=Height(day.Time.BreakMs);
-                var tip=ProductivityLine.Details(day);
+                f.Set(categories,day);
+                var tip=CategoryBreakdown.Details(day,categories);
                 group.ToolTip=tip;
                 System.Windows.Automation.AutomationProperties.SetName(group,tip);
             }

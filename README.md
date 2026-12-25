@@ -29,12 +29,20 @@ Keep both executables in the same folder. **Simulation** appears in the sidebar.
 4. **Save your work.** A live lock can terminate matching apps without prompting. Website rules use machine-wide settings that can affect other accounts. IronLock is intended for one desktop user per computer.
 5. Set **Custom duration** on the dashboard and click **Engage lock**. Select Standard, Heavy or Frozen in the dialog. Standard offers confirmation before ending early. Heavy accepts additions and extensions. Its optional emergency challenge must be chosen in advance. Frozen requires typing `LOCK`, allows no pass, and is limited to 24 hours including extensions.
 6. To reserve urgent access, enable **Usage allowance** before starting a Standard or Heavy lock. Choose 5–120 minutes and up to three uses. The default is a continuous single pass. A split bank preserves unused time on early re-lock if another use remains. **Extend lock by time used** preserves the remaining focus time during a pass.
-7. During a lock, use **Use pass** and select just the items you need. **Select Telegram** selects the preset together, including related domains. Overlapping sessions remain independent. The floating countdown allows early re-lock.
+7. During a lock, use **Use pass** and select the apps or sites you need. Group buttons such as **Select Telegram** add matching apps and domains to your current selection. Review the selected items and any warnings before activating. Overlapping locks remain independent. Hover over the floating countdown for the released items or use **Re-lock now** to end the pass early.
 8. Use **Schedule** for weekly windows or daily foreground caps. Leave the tray running for active-tab checks, usage tracking, notifications and the floating countdown. Closing the main window hides it. Exiting the tray leaves service-managed locks in force.
+
+If a page stays blocked after a pass, check that the address in the browser matches the one you selected. IronLock checks the local hosts file and browser policy lists for the selected addresses for up to four seconds. This check stays on the computer and makes no requests to the sites. Reload the page once the pass is active. Browsers can keep a cached policy until you restart them.
 
 ## Timer and Usage
 
 **Timer** has two count-up clocks. **Start focus** starts a fresh session and ends any running break. **Stop focus** saves that session and immediately starts a break. **Start break** also switches directly from work to a break. **Stop break** leaves both clocks stopped. Each clock returns to `00:00:00` as soon as its session ends. The session log and cumulative totals retain the full duration. The log shows local start and stop times, dates and elapsed time. A running timer continues through closing the app, sleep and restarts. On the same boot the timer uses uptime when available. After a reboot it measures from the saved timestamp, including the time powered off.
+
+In **Timer → Category**, click **+ New**, enter a topic such as *Nonlinear Dynamics* and choose **Create & select**. Changing topics during Focus closes the previous log entry and starts the next at the same instant. The Focus clock and reminder continue uninterrupted. A break stays with the topic it started under. Selecting a category during a break sets the next Focus topic. The pencil renames a category throughout your reports. Earlier sessions appear under **Uncategorized**.
+
+The category picker shows today's and all-time Focus for your selection. In **History**, each color in a Focus bar represents a category. Hover over a day for exact times. Under **By category**, click a topic to see its daily chart and separate Focus and Break totals for the period and all time. **Analytics** includes the same breakdown for the last seven days. Productivity uses total Focus across all topics.
+
+![Daily Focus and Break by category in simulation](docs/images/Timer-categories.png)
 
 **Focus reminder** displays a short desktop notification every 30 minutes of continuous Focus by default. Enter any positive whole number of minutes and press **Save** or **Enter**. English, Persian and Arabic digits work. The switch turns reminders off and back on without losing the saved interval. **Next in** counts down to the next multiple of the interval from the beginning of the current session. Changing the interval does not restart the timer.
 
@@ -42,7 +50,7 @@ Reminders work on other tabs and while IronLock is in the Windows tray. Breaks r
 
 ![Desktop reminder after 30 minutes of continuous Focus](docs/images/Focus-reminder.png)
 
-The **Today** and **All time** figures on each card include the current session. In **History**, choose **Chart** for a side-by-side comparison or **Table** for exact daily durations. The arrows move through 7-day or 30-day periods. Hover over a day in the chart to see its date and both durations. Sessions spanning local midnight contribute time to each day. The **Session log** below keeps the original session boundaries and shows the full duration of each entry.
+The **Today** and **All time** figures on each card include the current session. In **History**, choose **Chart** for a side-by-side comparison or **Table** for exact daily durations. The arrows move through 7-day or 30-day periods. Sessions spanning local midnight contribute time to each day. The **Session log** shows each entry's category, start, stop and duration.
 
 The **Today** row shows today's Focus time, actual lock time and **Productivity rate**. The rate is daily Focus divided by daily lock time. For example, 45 minutes of Focus during an hour of lock time gives 75%. Changing the history dates leaves this row on today.
 
@@ -68,7 +76,7 @@ Lock time comes from the service. Overlapping locks count once, and time when al
 - Time in a foreground window includes reading, watching video and inactivity until the window changes or Windows locks. Long sampling gaps such as sleep are discarded. Very short visits may be missed. The last few seconds of app and site time can be lost on abrupt termination.
 - **Pause** and **Resume** control Usage recording. **Clear usage** removes all recorded app and site totals. These actions leave the timer log, locks and daily limits intact.
 
-Timer records, daily totals and the recording preference are stored in `%LocalAppData%\IronLock\activity.db` under the desktop account and survive reinstalling. The database holds executable names and domains without full paths, page titles, URL paths or queries. To remove the entire personal log, exit the tray and remove only `activity.db` and any accompanying `activity.db-wal` and `activity.db-shm` files in this folder. The service uses its own database under ProgramData.
+Timer records, category names, daily totals and the recording preference are stored in `%LocalAppData%\IronLock\activity.db` under the desktop account and survive reinstalling. The database holds executable names and domains without full paths, page titles, URL paths or queries. To remove the entire personal log, exit the tray and remove only `activity.db` and any accompanying `activity.db-wal` and `activity.db-shm` files in this folder. The service uses its own database under ProgramData.
 
 ## Choosing a lock duration
 

@@ -6,11 +6,11 @@ using static IronLock.App.Ui;
 
 namespace IronLock.App;
 
-internal sealed class TimerView : StackPanel
+internal sealed partial class TimerView : StackPanel
 {
     private readonly ActivityTracker tracker;
     private readonly DispatcherTimer pulse=new() { Interval=TimeSpan.FromMilliseconds(200) };
-    private readonly Dictionary<TextBlock,TimerSession> running=[];
+    private readonly Dictionary<TextBlock,(TimerSession Session,bool Continuous)> running=[];
     private readonly Dictionary<TimerKind,(TextBlock Today,TextBlock All)> totals=[];
     private readonly TimerHistoryView history=new();
     private FocusReminderView? reminder;
@@ -32,19 +32,27 @@ internal sealed class TimerView : StackPanel
         Unloaded+=(_,_)=>pulse.Stop();
     }
 
-    private async Task Load(int index, TimerAction? action=null)
+    private async Task Load(int index, TimerAction? action=null,
+        Func<ActivityStore,long?,Moment,TimerReport>? edit=null)
     {
         if(pending)return;
         pending=true;
+        if(categoryPanel!=null)categoryPanel.IsEnabled=false;
         foreach(var button in actions) button.IsEnabled=false;
         try
         {
             var when=tracker.Now;
             long? expected=Report?.Active?.Id;
-            var snapshot=await tracker.Read(db=>action.HasValue?db.Switch(action.Value,expected,when):db.Timers(index));
+            var snapshot=await tracker.Read(db=>edit!=null?edit(db,expected,when):
+                action.HasValue?db.Switch(action.Value,expected,when):db.Timers(index));
             page=index;
             Report=snapshot;
             Render(snapshot);
+        }
+        catch(ArgumentException ex) when(edit!=null)
+        {
+            categoryError.Text=ex.Message;
+            categoryError.Visibility=Visibility.Visible;
         }
         catch(Exception)
         {
@@ -59,6 +67,7 @@ internal sealed class TimerView : StackPanel
         finally
         {
             pending=false;
+            if(categoryPanel!=null)categoryPanel.IsEnabled=true;
             foreach(var button in actions) button.IsEnabled=true;
         }
     }
@@ -73,10 +82,10 @@ internal sealed class TimerView : StackPanel
         lastDay=today;
         lastSecond=second;
         lastLocks=tracker.LockTimes;
-        reminder?.Update(Report.Active is {Kind:TimerKind.Focus} active ? active.Elapsed(now) : null);
-        foreach(var (label,session) in running)
+        reminder?.Update(Report.Active is {Kind:TimerKind.Focus} active ? active.ContinuousElapsed(now) : null);
+        foreach(var (label,(session,continuous)) in running)
         {
-            string value=Time(session.Elapsed(now));
+            string value=Time(continuous?session.ContinuousElapsed(now):session.Elapsed(now));
             if(label.Text!=value) label.Text=value;
         }
         var snapshot=Report.HistoryAt(now);
@@ -85,7 +94,11 @@ internal sealed class TimerView : StackPanel
             labels.Today.Text=Time(snapshot.On(today)[kind]);
             labels.All.Text=Time(snapshot.AllTime[kind]);
         }
-        history.Update(snapshot,today,lastLocks);
+        var categories=Report.CategoriesAt(now);
+        var selected=categories.First(c=>c.Category.Id==Report.SelectedCategoryId).History;
+        topicToday.Text=Time(selected.On(today).FocusMs);
+        topicTotal.Text=Time(selected.AllTime.FocusMs);
+        history.Update(snapshot,today,lastLocks,categories);
     }
 
     internal static string Time(long milliseconds)
@@ -94,12 +107,13 @@ internal sealed class TimerView : StackPanel
         return $"{seconds/3600:D2}:{seconds/60%60:D2}:{seconds%60:D2}";
     }
 
-    private TextBlock Digits(TimerSession? session,double size,string color)
+    private TextBlock Digits(TimerSession? session,double size,string color,bool continuous=false)
     {
-        var clock=Text(Time(session?.Elapsed(tracker.Now)??0),size,color,true);
+        var ms=continuous?session?.ContinuousElapsed(tracker.Now):session?.Elapsed(tracker.Now);
+        var clock=Text(Time(ms??0),size,color,true);
         clock.FontFamily=new("Cascadia Mono, Consolas");
         clock.TextWrapping=TextWrapping.NoWrap;
-        if(session is {Stop:null}) running.Add(clock,session);
+        if(session is {Stop:null}) running.Add(clock,(session,continuous));
         return clock;
     }
 
@@ -114,10 +128,13 @@ internal sealed class TimerView : StackPanel
         var icon=Surface(Glyph(focus?"\uE916":"\uE823",19,accent),10,focus?"Selected":"Hover",12);
         var heading=Pair(Row(icon.Space(r:12),H(kind.ToString())),
             Tag(active?"●  Running":session==null?"Ready":"Stopped",active?accent:"Dim"));
-        var time=Center(Digits(active?session:null,42,active?accent:"Ink")).Space(t:4);
+        var time=Center(Digits(active?session:null,42,active?accent:"Ink",true)).Space(t:4);
         time.Name=kind+"Clock";
         var note=Center(Text(session==null?(focus?"Start when you begin working":"Starts when you stop Focus"):
-            active?"Started at "+TimeOf(session.Start.Local):"Last session ended at "+TimeOf(session.Stop!.Value),13,"Dim")).Space(b:10);
+            active?CategoryName(session.CategoryId)+" since "+TimeOf(session.Start.Local):"Last session ended at "+TimeOf(session.Stop!.Value),13,"Dim")).Space(b:10);
+        note.TextWrapping=TextWrapping.NoWrap;
+        note.TextTrimming=TextTrimming.CharacterEllipsis;
+        note.ToolTip=note.Text;
         var action=focus ? (active?TimerAction.StopFocus:TimerAction.StartFocus) :
             (active?TimerAction.StopBreak:TimerAction.StartBreak);
         var button=Btn((active?"Stop ":"Start ")+(focus?"focus":"break"),()=>_=Load(0,action),
@@ -146,10 +163,11 @@ internal sealed class TimerView : StackPanel
         return card;
     }
 
-    private static Grid LogColumns(FrameworkElement kind,FrameworkElement start,FrameworkElement stop,FrameworkElement duration)
+    private static Grid LogColumns(FrameworkElement kind,FrameworkElement category,FrameworkElement start,FrameworkElement stop,FrameworkElement duration)
     {
-        var grid=Columns(12,kind,start,stop,duration);
-        grid.ColumnDefinitions[0].Width=new GridLength(.8,GridUnitType.Star);
+        var grid=Columns(10,kind,category,start,stop,duration);
+        grid.ColumnDefinitions[0].Width=new GridLength(76);
+        grid.ColumnDefinitions[2].Width=new GridLength(1.6,GridUnitType.Star);
         duration.HorizontalAlignment=HorizontalAlignment.Right;
         return grid;
     }
@@ -164,6 +182,8 @@ internal sealed class TimerView : StackPanel
         running.Clear();
         totals.Clear();
         lastDay=default;
+        categoryPanel=BuildPicker(report);
+        Children.Add(categoryPanel.Space(b:10));
         Children.Add(Columns(18,Card(TimerKind.Focus,report.Focus),Card(TimerKind.Break,report.Break)));
         reminder??=new(tracker,report.Reminder);
         Children.Add(reminder.Space(t:10));
@@ -176,7 +196,7 @@ internal sealed class TimerView : StackPanel
         var pager=Row(back,Text((page+1).ToString(),13,"Dim",true).Space(l:12,r:12),next);
         if(page==0 && !report.More)pager.Visibility=Visibility.Collapsed;
         var log=Stack(Pair(H("Session log"),pager).Space(b:16),
-            LogColumns(Label("Timer"),Label("Start"),Label("Stop"),Label("Duration")));
+            LogColumns(Label("Timer"),Label("Category"),Label("Start"),Label("Stop"),Label("Duration")));
         if(report.Rows.Length==0)
             log.Children.Add(Stack(Line(),Center(Text("Your first session will appear here when you start a timer.",14,"Dim")).Space(t:26,b:18)));
         foreach(var entry in report.Rows)
@@ -184,6 +204,7 @@ internal sealed class TimerView : StackPanel
             var accent=entry.Kind==TimerKind.Focus?"Accent":"Green";
             log.Children.Add(Line());
             log.Children.Add(LogColumns(Tag(entry.Kind.ToString(),accent),
+                CategoryBreakdown.Caption(entry.CategoryId,CategoryName(entry.CategoryId)),
                 Stamp(entry.Start.Local),
                 entry.Stop.HasValue?Stamp(entry.Stop.Value):Text("Running",14,accent,true),
                 Digits(entry,16,entry.Stop.HasValue?"Ink":accent)).Space(t:10,b:10));

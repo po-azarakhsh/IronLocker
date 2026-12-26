@@ -9,6 +9,7 @@ namespace IronLock.Service;
 internal sealed class StateRepository : IDisposable
 {
     private static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "IronLock");
+    internal static readonly string UserRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IronLock", "service");
     private readonly SqliteConnection db;
     public readonly string Boot;
 
@@ -49,9 +50,17 @@ internal sealed class StateRepository : IDisposable
         }
     }
 
-    public StateRepository(bool simulation)
+    public StateRepository(bool simulation, bool userMode = false)
     {
+        string data = simulation ? ":memory:" : Path.Combine(userMode ? UserRoot : Root, "state.db");
         if (simulation) Boot = "simulation";
+        else if (userMode)
+        {
+            Directory.CreateDirectory(UserRoot);
+            using var key = Registry.CurrentUser.CreateSubKey(@"SOFTWARE\IronLock\Boot", true, RegistryOptions.Volatile);
+            Boot = (string?)key.GetValue("Id") ?? Guid.NewGuid().ToString();
+            key.SetValue("Id", Boot);
+        }
         else
         {
             CheckRoot();
@@ -61,7 +70,7 @@ internal sealed class StateRepository : IDisposable
         }
         db = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            DataSource = simulation ? ":memory:" : Path.Combine(Root, "state.db"), Pooling = false
+            DataSource = data, Pooling = false
         }.ToString());
         db.Open();
         using var cmd = db.CreateCommand();
@@ -72,7 +81,8 @@ internal sealed class StateRepository : IDisposable
     public State LoadForEnforcement()
     {
         var state = Load<State>("state");
-        if (Load<int>("presetVersion") >= 1) return state;
+        int version = Load<int>("presetVersion");
+        if (version >= 2) return state;
 
         // A running lock owns its snapshot, including any pass or additions.
         // Upgrade only saved profiles. Writing the marker last makes retries safe
@@ -81,13 +91,15 @@ internal sealed class StateRepository : IDisposable
         for (int i = 0; i < state.Profiles.Count; i++)
         {
             var profile = state.Profiles[i];
-            var updated = BuiltInPresets.UpgradeWhatsApp(profile);
+            var updated = profile;
+            if (version < 1) updated = BuiltInPresets.UpgradeWhatsApp(updated);
+            if (version < 2) updated = BuiltInPresets.UpgradeDefaultPresets(updated);
             if (ReferenceEquals(profile, updated)) continue;
             state.Profiles[i] = updated;
             changed = true;
         }
         if (changed) Save("state", state);
-        Save("presetVersion", 1);
+        Save("presetVersion", 2);
         return state;
     }
 

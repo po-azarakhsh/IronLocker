@@ -21,6 +21,7 @@ public sealed record Response(State? Result, string? Error, long Id, string Json
 public static class PipeProtocol
 {
     public const string Name = "IronLockIPC";
+    public const string UserName = "IronLockIPC.User";
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         IgnoreReadOnlyProperties = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,

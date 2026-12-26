@@ -40,6 +40,12 @@ public partial class MainWindow
             }
             Accept(await client.Send(new(Op.Status)),true);
             await Render("dashboard");
+            Children<Button>(Body).Single(b=>b.Name=="ToggleMorePresets").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            UpdateLayout();
+            if(!Children<TextBlock>(Body).Any(t=>t.Text=="Shopping"))
+                throw new Exception("More presets did not expand Shopping.");
+            Children<Button>(Body).Single(b=>b.Name=="ToggleMorePresets").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            UpdateLayout();
             await TestCustomDuration(Render);
             Modal("start",()=>StartDialog(Selected));
             Modal("weekly",()=>StartDialog(Selected,new(Guid.NewGuid(),Selected.Id,79,540,780,new(Pass:new(30)))));

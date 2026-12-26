@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 
 namespace IronLock.Service;
 
@@ -67,11 +68,13 @@ internal sealed class HostsFileEnforcer : IDisposable
             if (exists)
             {
                 var original = File.GetAttributes(path);
+                var security = new FileInfo(path).GetAccessControl(AccessControlSections.Access);
                 if (original.HasFlag(FileAttributes.ReparsePoint))
                     throw new IOException("Refusing to replace a redirected hosts file.");
                 if (!File.ReadAllBytes(path).AsSpan().SequenceEqual(old))
                     throw new IOException("Concurrent hosts update. Retrying.");
                 Commit(temp,path,original);
+                new FileInfo(path).SetAccessControl(security);
             }
             else File.Move(temp,path);
         }

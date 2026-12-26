@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Principal;
 using System.ServiceProcess;
 using IronLock.Service;
@@ -10,6 +11,52 @@ if (args is ["--local-dev", var pid, var nonce] && int.TryParse(pid, out int par
 {
     await Run(new(WindowsIdentity.GetCurrent().User!,parent,PipeProtocol.Name + nonce));
     return 0;
+}
+
+if (args is ["--user"] or ["--user-stop"] or ["--user-ready"])
+{
+    string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IronLock");
+    string pidFile = Path.Combine(folder, "user.pid");
+    Directory.CreateDirectory(folder);
+    if (args[0] == "--user-stop")
+    {
+        if (File.Exists(pidFile) && int.TryParse(File.ReadAllText(pidFile), out int workerPid))
+        {
+            try
+            {
+                using var worker = Process.GetProcessById(workerPid);
+                if (!worker.HasExited) worker.Kill(true);
+                worker.WaitForExit(5000);
+            }
+            catch (Exception) { }
+        }
+        try { File.Delete(pidFile); } catch (Exception) { }
+        return 0;
+    }
+    if (args[0] == "--user-ready")
+    {
+        using var ready = new System.IO.Pipes.NamedPipeClientStream(".", PipeProtocol.UserName,
+            System.IO.Pipes.PipeDirection.InOut, System.IO.Pipes.PipeOptions.Asynchronous,
+            TokenImpersonationLevel.Identification);
+        ready.Connect(15000);
+        using var timeout = new CancellationTokenSource(5000);
+        await PipeProtocol.Write(ready, new Call(new(Op.Status), 1), timeout.Token);
+        var reply = await PipeProtocol.Read<Response>(ready, 32 * 1024 * 1024, timeout.Token);
+        await ready.WriteAsync(new byte[1], timeout.Token);
+        return reply.Result == null ? 1 : 0;
+    }
+    using var mutex = new Mutex(true, @"Local\IronLock.User." + WindowsIdentity.GetCurrent().User!.Value, out bool first);
+    if (!first) return 0;
+    File.WriteAllText(pidFile, Environment.ProcessId.ToString());
+    try
+    {
+        await Run(new(WindowsIdentity.GetCurrent().User!, 0, PipeProtocol.UserName, true));
+        return Environment.ExitCode;
+    }
+    finally
+    {
+        try { File.Delete(pidFile); } catch (Exception) { }
+    }
 }
 
 using var identity = WindowsIdentity.GetCurrent();

@@ -67,4 +67,40 @@ public sealed class PassAccessTests
         Assert.True(BrowserSupport.AddressBar("", "", "نوار آدرس", ""));
         Assert.True(BrowserSupport.AddressBar("", "", "", "Ctrl+L"));
     }
+
+    [Fact]
+    public void PresetOrderPersistsReorderingAndAppendsMissingPresets()
+    {
+        string temp = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + "-presets.txt");
+        try
+        {
+            var initial = PresetOrder.Load(temp);
+            Assert.Equal(BuiltInPresets.All.Length, initial.Length);
+            PresetOrder.SaveVisible(temp, initial, ["Shopping", "Instagram", "Telegram"], 3);
+            var reloaded = PresetOrder.Load(temp);
+            Assert.Equal("Shopping", reloaded[0].Name);
+            Assert.Equal("Instagram", reloaded[1].Name);
+            Assert.Equal("Telegram", reloaded[2].Name);
+            Assert.Equal(BuiltInPresets.All.Length, reloaded.Length);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
+
+    [Fact]
+    public void AppUpdatePointsToUserRepoAndParsesHashesAndVersions()
+    {
+        Assert.Equal("po-azarakhsh/IronLocker", AppUpdate.Repo);
+        string sampleHash = new string('A', 64);
+        string parsed = AppUpdate.ParseExpectedHash([
+            "# checksums",
+            $"{sampleHash}  IronLock-Setup-x64.exe",
+            "0000  publish/IronLock.App.exe"
+        ]);
+        Assert.Equal(sampleHash, parsed);
+        Assert.True(new AppUpdate.Release("99.0.0", "https://example.org/a", "https://example.org/b").Newer);
+        Assert.False(new AppUpdate.Release("0.0.1", "https://example.org/a", "https://example.org/b").Newer);
+        Assert.Equal("1h 5m left", MainWindow.CapLeft(3900));
+        Assert.Equal("15 min left", MainWindow.CapLeft(900));
+        Assert.Equal("5 of 30 minutes used today", MainWindow.CapUsed(300, 30));
+    }
 }

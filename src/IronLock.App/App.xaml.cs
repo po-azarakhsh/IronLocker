@@ -55,7 +55,7 @@ public partial class App : Application
             tray = new Forms.NotifyIcon
             {
                 Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!),
-                Text = local ? "IronLock · Simulation" : "IronLock", Visible = true, ContextMenuStrip=menu
+                Text = local ? "IronLock · Simulation" : InstallMode.User ? "IronLock · This account" : "IronLock", Visible = true, ContextMenuStrip=menu
             };
             tray.DoubleClick += (_,_) => Show();
             if (!e.Args.Contains("--tray")) Show();

@@ -1,0 +1,9 @@
+IronLock is installed.
+
+Open IronLock from the Start menu, desktop shortcut, or system tray. Full protection shows Service active. This-account protection shows This account. Keep the tray running for this-account installs, usage tracking, and task/focus reminders.
+
+Deep Work Default starts with social presets enabled, and Shopping is available under More presets. Drag any preset on the Dashboard to reorder it.
+
+Use Tasks for your To Do List, Archive, hourly pending-task reminders, Focus/Break timers, and task reports.
+
+If Windows SmartScreen appears on future updates, confirm the SHA-256 hash matches SHA256SUMS.txt on the release page before continuing.

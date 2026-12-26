@@ -5,9 +5,10 @@ using Microsoft.Extensions.Logging;
 
 namespace IronLock.Service;
 
-internal sealed record ServerSettings(SecurityIdentifier Owner, int Parent, string Pipe)
+internal sealed record ServerSettings(SecurityIdentifier Owner, int Parent, string Pipe, bool UserMode = false)
 {
     public bool Simulation => Parent > 0;
+    public bool Machine => !Simulation && !UserMode;
 }
 
 internal sealed class EnforcementWorker(ServerSettings settings, IHostApplicationLifetime lifetime,
@@ -64,12 +65,12 @@ internal sealed class EnforcementWorker(ServerSettings settings, IHostApplicatio
         await Task.Yield();
         try
         {
-            using var db = new StateRepository(settings.Simulation);
+            using var db = new StateRepository(settings.Simulation, settings.UserMode);
             repo = db;
             state = db.LoadForEnforcement();
-            using var hosts = settings.Simulation ? null : new HostsFileEnforcer(db);
+            using var hosts = settings.Machine ? new HostsFileEnforcer(db) : null;
             using var processes = settings.Simulation ? null : new ProcessBlockerEnforcer(settings.Owner);
-            var policy = settings.Simulation ? null : new BrowserPolicyEnforcer(db);
+            var policy = settings.Machine ? new BrowserPolicyEnforcer(db) : null;
             using var parent = settings.Simulation ? Process.GetProcessById(settings.Parent) : null;
             var server = new NamedPipeServer(settings.Pipe,settings.Owner);
             using var ipc = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
@@ -93,7 +94,7 @@ internal sealed class EnforcementWorker(ServerSettings settings, IHostApplicatio
                         }
                     }
                     long now = Environment.TickCount64;
-                    if (!settings.Simulation && (changed || now-refreshed >= 3000 || hosts!.Dirty))
+                    if (settings.Machine && (changed || now-refreshed >= 3000 || hosts!.Dirty))
                     {
                         List<string> errors = [];
                         try { policy!.Apply(plan); } catch (Exception ex) { errors.Add(ex.Message); }

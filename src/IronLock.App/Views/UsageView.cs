@@ -117,6 +117,12 @@ internal sealed class UsageView : StackPanel
             "youtube.com"=>"YouTube Shorts",
             "whatsapp.exe" or "whatsapp.root.exe" or "whatsappnative.exe" or "web.whatsapp.com"=>"WhatsApp",
             "instagram.com"=>"Instagram",
+            "facebook.exe" or "facebook.com" or "fb.com"=>"Facebook",
+            "tiktok.exe" or "tiktok.com"=>"TikTok",
+            "reddit.exe" or "reddit.com"=>"Reddit",
+            "snapchat.exe" or "snapchat.com"=>"Snapchat",
+            "linkedin.exe" or "linkedin.com"=>"LinkedIn",
+            "amazon.exe" or "amazon.com" or "ebay.com" or "walmart.com" or "aliexpress.com"=>"Shopping",
             _=>null
         };
         if(preset!=null)return Logo(preset);

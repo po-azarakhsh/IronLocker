@@ -42,20 +42,26 @@ public partial class MainWindow
         }
         body.Children.Add(Pair(input.Space(r:14),actions).Space(b:17));
         var presets=Wrap();
-        foreach(var x in BuiltInPresets.All)
+        var order=PresetOrder.Load();
+        int visible=morePresets?order.Length:Math.Min(5,order.Length);
+        for(int i=0;i<visible;i++)
         {
+            var x=order[i];
             var on=x.Selected(p);
-            var chip=Btn((on?"✓  ":"+  ")+x.Name,async ()=>{
+            var chip=Btn("",async ()=>{
                 var changed=await PresetChange(draft??p,x,!on);
                 if(s!=null) await Send(new(Op.Add,s.Id,new() { Sites=x.Sites,Apps=changed.Apps.Where(a=>x.Apps.Any(z=>z.Key==a.Key)).ToArray() }));
                 else {draft=changed;Draw();}
             }).Space(r:6,b:8);
-            chip.Padding=new(10,8,10,8);
-            if(on) {chip.Background=Brush("Selected");chip.Foreground=Brush("Accent");}
+            chip.Content=Row(Logo(x.Name).Space(r:8),Text((on?"✓  ":"+  ")+x.Name,13,on?"Accent":"Ink",true));
+            chip.Padding=new(8,6,12,6);
+            if(on) {chip.Background=Brush("Selected");chip.BorderBrush=Brush("Accent");chip.Foreground=Brush("Accent");}
             chip.IsEnabled=!locked||!on;
             presets.Children.Add(chip);
         }
-        body.Children.Add(presets.Space(b:8));
+        body.Children.Add(presets.Space(b:4));
+        if (order.Length>5)
+            body.Children.Add(Btn(morePresets?"Hide extra presets":$"More presets ({order.Length-5})",()=>{ morePresets=!morePresets; Draw(); }).Space(b:10));
         string[] labels=[$"Desktop apps  ·  {p.Apps.Length}",$"Websites & URLs  ·  {p.Sites.Length}",$"Exceptions  ·  {p.Exceptions.Length}"];
         body.Children.Add(Columns(8,labels.Select((label,i)=>{
             var b=Btn(label,()=>{section=i;Draw();},i==section);

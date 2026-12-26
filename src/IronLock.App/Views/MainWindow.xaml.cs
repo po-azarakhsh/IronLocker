@@ -25,9 +25,12 @@ public partial class MainWindow : Window
     private TextBlock? allowance;
     private readonly DashboardViewModel dashboard = new();
     private readonly Dictionary<Guid,TextBlock> times = [];
+    private readonly Dictionary<Guid,BudgetMeter> budgetMeters = [];
+    private readonly Dictionary<Guid,TextBlock> budgetUsed = [];
     private readonly Dictionary<Guid,AllowanceHudWindow> huds = [];
     private BlockProfile? draft;
     private int section;
+    private bool morePresets;
     private const int TimerPage=4, UsagePage=5, SettingsPage=6;
     private bool PersonalPage => page is TimerPage or UsagePage;
     private readonly string[] titles = ["Dashboard","Profiles","Schedule","Analytics","Tasks","Usage","Settings"];
@@ -128,8 +131,8 @@ public partial class MainWindow : Window
         online=true;
         Body.IsEnabled=HeaderAction.IsEnabled=true;
         bool ok=string.IsNullOrEmpty(next.Health);
-        dashboard.Update(next,client.Local);
-        ServiceDot.Fill=Brush(client.Local||!ok?"Amber":"Green");
+        dashboard.Update(next,client.Local,client.UserMode);
+        ServiceDot.Fill=Brush(client.Local||client.UserMode||!ok?"Amber":"Green");
         Problem.Text=next.Health;
         Banner.Visibility=ok?Visibility.Collapsed:Visibility.Visible;
         string fingerprint=string.Join('|',state.Sessions.Select(s=>$"{s.Id}{s.ActivePass}{s.EscapeWait==0}{s.Cooldown==0}"));
@@ -165,7 +168,11 @@ public partial class MainWindow : Window
         foreach(var key in huds.Keys.Where(k=>!state.Sessions.Any(x=>x.Id==k && x.ActivePass)).ToArray())
         { huds[key].Close(); huds.Remove(key); }
         foreach(var b in state.Budgets)
-            if (times.TryGetValue(b.Id,out var t)) t.Text=Clock(b.Minutes*60-b.Used)+" left";
+        {
+            if (times.TryGetValue(b.Id,out var t)) t.Text=CapLeft(b.Minutes*60-b.Used);
+            if (budgetUsed.TryGetValue(b.Id,out var used)) used.Text=CapUsed(b.Used,b.Minutes);
+            if (budgetMeters.TryGetValue(b.Id,out var meter)) meter.Update(b.Used,b.Minutes);
+        }
     }
 
     private async Task<bool> Send(Request r,Action? onSuccess=null)
@@ -197,7 +204,8 @@ public partial class MainWindow : Window
 
     private void Draw()
     {
-        ring=null; allowance=null; times.Clear();
+        if (PresetReorder.Dragging) return;
+        ring=null; allowance=null; times.Clear(); budgetMeters.Clear(); budgetUsed.Clear();
         viewedProfileLock = page == 1 ? ProfileLockKey(state, draft?.Id ?? Selected.Id) : "";
         Nav.Children.Clear();
         Nav.Children.Add(Text("WORKSPACE",11,"Muted",true).Space(12,b:13));
@@ -314,9 +322,14 @@ public partial class MainWindow : Window
         }
 
         var right=Stack(Pair(H("Quick presets"),Link("Edit profile  ›",()=>Navigate(1))).Space(b:9));
-        for(int i=0;i<BuiltInPresets.All.Length;i++)
+        var order=PresetOrder.Load();
+        int visible=morePresets?order.Length:Math.Min(5,order.Length);
+        var presetList=new StackPanel();
+        var presetRows=new List<Border>();
+        var presetToggles=new List<CheckBox>();
+        for(int i=0;i<visible;i++)
         {
-            var preset=BuiltInPresets.All[i];
+            var preset=order[i];
             var enabled=preset.Selected(p);
             var toggle=Toggle("",enabled);
             toggle.IsEnabled=!(s!=null && enabled);
@@ -331,15 +344,49 @@ public partial class MainWindow : Window
             {
                 "YouTube Shorts" => (preset.Name+" only","Path only · Keeps videos open"),
                 "X / Twitter" => (preset.Name,"Apps, domains & short links"),
+                "Shopping" => (preset.Name,"Major stores · Desktop & web"),
                 _ => (preset.Name,"Desktop & web")
             };
-            var item=Row(Logo(preset.Name).Space(r:12),Stack(Text(title,14,"Ink",true),Text(caption,12,"Dim").Space(t:3)));
-            right.Children.Add(Pair(item,toggle).Space(t:16,b:16));
-            if (i<BuiltInPresets.All.Length-1) right.Children.Add(Line());
+            var grip=new Border {
+                Width=26, Height=36, Background=Brushes.Transparent, Cursor=Cursors.SizeAll,
+                ToolTip="Drag to reorder", VerticalAlignment=VerticalAlignment.Center,
+                Child=Center(Glyph("\uE784",14,"Muted"))
+            };
+            var item=Row(grip.Space(r:6),Logo(preset.Name).Space(r:12),Stack(Text(title,14,"Ink",true),Text(caption,12,"Dim").Space(t:3)));
+            var row=new Border {
+                Child=Pair(item,toggle), Tag=preset.Name, Padding=new(4,12,4,12),
+                Background=Brushes.Transparent, Cursor=Cursors.SizeAll
+            };
+            presetRows.Add(row);
+            presetToggles.Add(toggle);
+            presetList.Children.Add(row);
+        }
+        PresetReorder.Attach(presetList,presetRows,presetToggles,names=>
+            PresetOrder.SaveVisible(order,names,visible));
+        right.Children.Add(presetList);
+        if (order.Length>5)
+        {
+            right.Children.Add(Line());
+            var toggleMore=Btn(morePresets?"Hide extra presets":$"More presets ({order.Length-5})",()=>{ morePresets=!morePresets; Draw(); });
+            toggleMore.Name="ToggleMorePresets";
+            right.Children.Add(toggleMore.Space(t:10,b:4));
         }
         right.Children.Add(Line());
         right.Children.Add(Pair(Text($"{p.Apps.Length} apps   ·   {p.Sites.Length} sites & paths",13,"Dim"),Link("+ Add rules",()=>Navigate(1))).Space(t:12));
         body.Children.Add(Columns(18,Surface(left),Surface(right)));
+        if (state.Budgets.Find(b=>b.ProfileId==Selected.Id) is { } cap)
+        {
+            int leftSeconds=Math.Max(0,cap.Minutes*60-cap.Used);
+            times[cap.Id]=Text(CapLeft(leftSeconds),22,"Ink",true);
+            budgetMeters[cap.Id]=new BudgetMeter();
+            budgetMeters[cap.Id].Update(cap.Used,cap.Minutes);
+            budgetUsed[cap.Id]=Text(CapUsed(cap.Used,cap.Minutes),13,"Dim");
+            body.Children.Add(Surface(Stack(
+                Pair(H("Daily cap"),Link("Change  ›",()=>Navigate(2))).Space(b:10),
+                Pair(times[cap.Id],Text(cap.Minutes+" minutes daily",13,"Dim")),
+                budgetMeters[cap.Id].Space(t:10,b:8),
+                budgetUsed[cap.Id]),18).Space(t:14));
+        }
         foreach(var other in state.Sessions.Where(x=>x.Id!=s?.Id))
         {
             times[other.Id]=Text(Clock(other.Remaining),15,"Amber",true);

@@ -93,11 +93,21 @@ public static class LockTimerStateMachine
                 break;
             case Op.SaveBudget:
                 var budget = request.Budget!;
-                CheckEditable(state, budget.Id, now);
                 Require(!Find(state, budget.ProfileId).Empty, "Choose a profile with at least one rule.");
-                Require(budget.Id != Guid.Empty && budget.Minutes is > 0 and <= 1440 &&
-                    !state.Budgets.Any(b => b.ProfileId == budget.ProfileId || b.Id == budget.Id), "Choose 1–1,440 minutes and one cap per profile.");
-                state.Budgets.Add(budget with { Day = DateOnly.FromDateTime(now), Used = 0 });
+                Require(budget.Id != Guid.Empty && budget.Minutes is > 0 and <= 1440, "Choose 1–1,440 minutes.");
+                var current = state.Budgets.Find(b => b.ProfileId == budget.ProfileId || b.Id == budget.Id);
+                if (current != null)
+                {
+                    CheckEditable(state, current.Id, now);
+                    Require(current.ProfileId == budget.ProfileId, "That cap belongs to another profile.");
+                    int used = Math.Min(current.Used, budget.Minutes * 60);
+                    state.Budgets[state.Budgets.IndexOf(current)] = current with { Minutes = budget.Minutes, Used = used };
+                }
+                else
+                {
+                    CheckEditable(state, budget.Id, now);
+                    state.Budgets.Add(budget with { Day = DateOnly.FromDateTime(now), Used = 0 });
+                }
                 break;
             case Op.RemoveBudget:
                 CheckEditable(state, id, now);

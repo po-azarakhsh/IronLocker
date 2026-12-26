@@ -1,9 +1,10 @@
-IronLock installs a local Windows service for the signed-in desktop user.
+IronLock offers two install modes:
 
-Starting a lock can close matching desktop apps without saving. Save your work first. Website rules change machine-level browser policies and the Windows hosts file during locks. These changes affect other users of this PC. Use IronLock on a personal computer where you have permission to manage these settings.
+- Full protection (administrator): installs a local Windows service for the signed-in desktop user. Matching desktop apps can close without saving, and website rules change machine-level browser policies and the Windows hosts file during locks.
+- This account only (no administrator): installs under your Windows account without a Windows service. It closes matching apps and blocked browser tabs while the IronLock tray is running, without changing hosts or machine browser policies.
 
-Keep the tray running for foreground usage tracking and tab checks. Browser support varies. No block starts during a first installation.
+Keep the tray running for foreground usage tracking, task and focus reminders, and tab checks. No block starts during a first installation.
 
-Usage saves daily totals by foreground app and website domain in your Windows account. Accessible private tabs can count. Full addresses and page titles are excluded. Pause recording or clear totals in Usage. Timer logs and usage totals are kept locally across reinstalls.
+Tasks, timer logs and daily usage totals stay locally in your Windows account (%LocalAppData%\IronLock\activity.db). Full addresses and page titles are excluded. Pause recording or clear totals in Usage.
 
-Uninstalling ends active locks, removes schedules and daily caps, and restores IronLock-managed entries. Profiles, pass notes and history stay in the protected local database for reinstallation.
+Uninstalling ends active locks, removes schedules and daily caps, and restores IronLock-managed entries.

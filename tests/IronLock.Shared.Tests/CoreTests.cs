@@ -29,13 +29,13 @@ public class CoreTests
             new(Op.SaveProfile,Profile:s.Profile with { Sites=[] }), new(Op.RemoveProfile,s.Profile.Id),
             new(Op.Add,s.Id,new() { Exceptions=["x.com"] }),new((Op)500,s.Id)];
         foreach (var r in invalid) Assert.Throws<InvalidOperationException>(() => Send(r));
-        Send(new(Op.Add,s.Id,new() { Apps=[new("Discord.exe")], Sites=["reddit.com"] }));
+        Send(new(Op.Add,s.Id,new() { Apps=[new("Discord.exe")], Sites=["news.ycombinator.com"] }));
         Send(new(Op.Extend,s.Id,Minutes:15));
         Assert.Equal(4440, s.Remaining);
-        Assert.Contains("reddit.com",s.Effective.Sites);
+        Assert.Contains("news.ycombinator.com",s.Effective.Sites);
         Assert.Contains("x.com",s.Effective.Sites);
         Assert.Contains(s.Effective.Apps,x => x.Name == "Discord.exe");
-        Assert.DoesNotContain("reddit.com",state.Profiles[0].Sites);
+        Assert.DoesNotContain("news.ycombinator.com",state.Profiles[0].Sites);
     }
 
     [Fact]
@@ -53,7 +53,11 @@ public class CoreTests
     public void LinkedInPassReleasesFeedAndRestoresHostsOnRelock(bool parentRule)
     {
         const string host="www.linkedin.com";
-        var s=Start(new(60,Pass:new(5,Guard:false)));
+        var custom = new BlockProfile { Name = "Custom", Sites = ["x.com"] };
+        Send(new(Op.SaveProfile, Profile: custom));
+        Tick(0);
+        Send(new(Op.Start, custom.Id, Options: new(60, Pass: new(5, Guard: false))));
+        var s = state.Sessions.Single();
         Send(new(Op.Add,s.Id,new(){Sites=parentRule?["linkedin.com",host]:[host]}));
         var before=EnforcementPlan.From([s.Effective]);
         var file=HostsFileRewriter.Rewrite([],before.Hosts);
@@ -151,7 +155,9 @@ public class CoreTests
     [Fact]
     public void PresetsAndPolicy()
     {
-        Assert.Equal(5,BuiltInPresets.All.Length);
+        Assert.Equal(11,BuiltInPresets.All.Length);
+        Assert.Equal(10,BuiltInPresets.Social.Length);
+        Assert.Contains("amazon.com",BuiltInPresets.Shopping.Sites);
         var shorts = BuiltInPresets.All[2];
         Assert.Empty(shorts.Apps);
         var p = new BlockProfile { Sites=shorts.Sites }.Normalize();
@@ -265,5 +271,49 @@ public class CoreTests
         Tick(0);
         LockTimerStateMachine.Advance(state,60000,"boot",Now,new HashSet<Guid>{id});
         Assert.Equal(14*3600,state.Sessions.Single().Remaining);
+    }
+
+    [Fact]
+    public void BudgetCanBeEditedInPlacePreservingUsedTime()
+    {
+        Guid id = state.Profiles[0].Id;
+        Guid capId = Guid.NewGuid();
+        Send(new(Op.SaveBudget, Budget: new(capId, id, 30)));
+        Tick(0);
+        LockTimerStateMachine.Advance(state, 600_000, "boot", Now, new HashSet<Guid> { id });
+        Assert.Equal(600, state.Budgets.Single().Used);
+
+        Send(new(Op.SaveBudget, Budget: new(capId, id, 45)));
+        Assert.Equal(45, state.Budgets.Single().Minutes);
+        Assert.Equal(600, state.Budgets.Single().Used);
+
+        Send(new(Op.SaveBudget, Budget: new(capId, id, 5)));
+        Assert.Equal(5, state.Budgets.Single().Minutes);
+        Assert.Equal(300, state.Budgets.Single().Used);
+    }
+
+    [Fact]
+    public void DefaultPresetUpgradeExtendsCompleteLegacyProfilesOnly()
+    {
+        var legacyDefault = new BlockProfile
+        {
+            Apps = BuiltInPresets.LegacySocial.SelectMany(p => p.Apps).ToArray(),
+            Sites = BuiltInPresets.LegacySocial.SelectMany(p => p.Sites).ToArray()
+        };
+        var upgraded = BuiltInPresets.UpgradeDefaultPresets(legacyDefault);
+        Assert.True(BuiltInPresets.Social.All(p => p.Selected(upgraded)));
+        Assert.False(BuiltInPresets.Shopping.Selected(upgraded));
+
+        var legacyGaming = new BlockProfile
+        {
+            Name = "Gaming & Entertainment",
+            Apps = [new("Steam.exe"), new("Discord.exe")],
+            Sites = ["twitch.tv", "store.steampowered.com", "discord.com", "netflix.com"]
+        };
+        var upgradedGaming = BuiltInPresets.UpgradeDefaultPresets(legacyGaming);
+        Assert.Contains("epicgames.com", upgradedGaming.Sites);
+
+        var partial = new BlockProfile { Name = "Custom", Sites = ["x.com"] };
+        Assert.Same(partial, BuiltInPresets.UpgradeDefaultPresets(partial));
     }
 }

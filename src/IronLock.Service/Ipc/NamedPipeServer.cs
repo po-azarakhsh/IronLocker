@@ -29,7 +29,11 @@ internal sealed class NamedPipeServer(string name, SecurityIdentifier owner)
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
                 timeout.CancelAfter(TimeSpan.FromSeconds(10));
                 var call = await PipeProtocol.Read<Call>(server, 256 * 1024, timeout.Token);
-                if (call.Jsonrpc != "2.0" || call.Method != "ironlock" || call.Params == null) continue;
+                if (call.Jsonrpc != "2.0" || call.Method != "ironlock" || call.Params == null)
+                {
+                    await PipeProtocol.Write(server,new Response(null,"Cannot process this request.",call.Id),timeout.Token);
+                    continue;
+                }
                 Response response;
                 try { response = new(handle(call.Params),null,call.Id); }
                 catch (Exception e)

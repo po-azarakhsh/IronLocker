@@ -16,16 +16,29 @@ public sealed class BrowserPolicyEnforcerTests
             return key;
         }
 
-        public IPolicyKey? OpenSubKey(string path) => Keys.TryGetValue(path, out var key) ? new Handle(key) : null;
-
         public IPolicyKey CreateSubKey(string path)
         {
-            if (!Keys.TryGetValue(path, out var key))
-                Keys[path] = key = new();
-            return new Handle(key);
+            var parts = path.Split('\\');
+            string current = "";
+            foreach (var part in parts)
+            {
+                current = current.Length == 0 ? part : current + "\\" + part;
+                if (!Keys.ContainsKey(current)) Keys[current] = new();
+            }
+            return new Handle(this, path, Keys[path]);
         }
 
+        public IPolicyKey? OpenSubKey(string path) =>
+            Keys.TryGetValue(path, out var key) ? new Handle(this, path, key) : null;
+
         public void DeleteSubKey(string path) => Keys.Remove(path);
+
+        private int DirectChildCount(string path)
+        {
+            string prefix = path + "\\";
+            return Keys.Keys.Count(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                !k[prefix.Length..].Contains('\\'));
+        }
 
         public sealed class FakeKey
         {
@@ -33,14 +46,14 @@ public sealed class BrowserPolicyEnforcerTests
             public int SubKeyCount { get; set; }
         }
 
-        private sealed class Handle(FakeKey inner) : IPolicyKey
+        private sealed class Handle(FakePolicyRegistry owner, string path, FakeKey inner) : IPolicyKey
         {
             public string[] GetValueNames() => inner.Values.Keys.ToArray();
             public object? GetValue(string name) => inner.Values.TryGetValue(name, out var v) ? v : null;
             public void SetValue(string name, string value) => inner.Values[name] = value;
             public void DeleteValue(string name) => inner.Values.Remove(name);
             public int ValueCount => inner.Values.Count;
-            public int SubKeyCount => inner.SubKeyCount;
+            public int SubKeyCount => inner.SubKeyCount + owner.DirectChildCount(path);
             public void Dispose() { }
         }
     }
@@ -72,7 +85,9 @@ public sealed class BrowserPolicyEnforcerTests
 
         enforcer.Apply(new([], [], [], []));
         Assert.Equal(2, notifications);
-        Assert.Empty(registry.Keys);
+        Assert.DoesNotContain(@"SOFTWARE\Policies\Google\Chrome\URLBlocklist", registry.Keys.Keys);
+        Assert.DoesNotContain(@"SOFTWARE\Policies\Mozilla\Firefox\WebsiteFilter", registry.Keys.Keys);
+        Assert.DoesNotContain(@"SOFTWARE\Policies\Mozilla", registry.Keys.Keys);
         Assert.Empty(repo.Load<Dictionary<string, PolicyBackup>>("policies"));
     }
 
@@ -153,7 +168,8 @@ public sealed class BrowserPolicyEnforcerTests
         var restarted = new BrowserPolicyEnforcer(repo, registry, null);
         restarted.Apply(new([], [], [], []));
 
-        Assert.Empty(registry.Keys);
+        Assert.DoesNotContain(@"SOFTWARE\Policies\Google\Chrome\URLBlocklist", registry.Keys.Keys);
+        Assert.DoesNotContain(@"SOFTWARE\Policies\Mozilla\Firefox\WebsiteFilter", registry.Keys.Keys);
         Assert.Empty(repo.Load<Dictionary<string, PolicyBackup>>("policies"));
     }
 
@@ -185,5 +201,19 @@ public sealed class BrowserPolicyEnforcerTests
         var enforcer = new BrowserPolicyEnforcer(repo, registry, null);
         var ex = Assert.Throws<IOException>(() => enforcer.Apply(new([], ["overflow.example"], [], [])));
         Assert.Contains("Browser list is full", ex.Message);
+    }
+
+    [Fact]
+    public void KeepsParentContainerWhenUnrelatedSiblingPolicyExists()
+    {
+        using var repo = new StateRepository(true);
+        var registry = new FakePolicyRegistry();
+        registry.Seed(@"SOFTWARE\Policies\Mozilla\Firefox\OtherPolicy", ("1", "keep"));
+        var enforcer = new BrowserPolicyEnforcer(repo, registry, null);
+        enforcer.Apply(new([], ["x.com"], [], []));
+        enforcer.Apply(new([], [], [], []));
+
+        Assert.False(registry.Keys.ContainsKey(@"SOFTWARE\Policies\Mozilla\Firefox\WebsiteFilter"));
+        Assert.True(registry.Keys.ContainsKey(@"SOFTWARE\Policies\Mozilla\Firefox\OtherPolicy"));
     }
 }

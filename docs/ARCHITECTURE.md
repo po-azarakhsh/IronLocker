@@ -1,7 +1,7 @@
 # IronLock — Codebase Architecture & Engineering Review
 
-> **Reviewed & updated snapshot:** `1.4.0` (Desktop & Tracking) / `1.1.2` (Shared & Service) · Target `.NET 8 (net8.0-windows, C# 12, win-x64)`
-> **Test health:** `138 / 138` xUnit tests passing (`dotnet test IronLock.sln -c Release`) + WPF/Pipe `--self-test` exit `0` (25 preview renders verified).
+> **Reviewed & updated snapshot:** `1.5.0` (Desktop) / `1.4.0` (Tracking) / `1.2.0` (Shared & Service) · Target `.NET 8 (net8.0-windows, C# 12, win-x64)`
+> **Test health:** `143 / 143` xUnit tests passing (`dotnet test IronLock.sln -c Release`) + WPF/Pipe `--self-test` exit `0`.
 
 ---
 
@@ -18,14 +18,14 @@ Its defining architectural principle is **strict privilege and data separation**
 
 | Project | Version | Files | LOC | NuGet Dependencies | Role |
 | :--- | :--- | ---: | ---: | :--- | :--- |
-| `src/IronLock.Shared` | `1.1.2` | 10 | 718 | *(none)* | Pure domain models, lock state machine, domain/hosts/process/duration/schedule engines, JSON-RPC pipe framing |
+| `src/IronLock.Shared` | `1.2.0` | 10 | ~790 | *(none)* | Pure domain models (11 presets incl. Social + Shopping), lock state machine (in-place daily cap edits), domain/hosts/process/duration/schedule engines, JSON-RPC pipe framing (`IronLockIPC` + `IronLockIPC.User`) |
 | `src/IronLock.Tracking` | `1.4.0` | 9 | ~1,075 | `Microsoft.Data.Sqlite` `8.0.28` | Per-user SQLite activity store, stopwatch & category state, To Do checklist/archive/hourly reminders/task reports, immutable daily/period history, overlap recovery, usage aggregation |
-| `src/IronLock.Service` | `1.1.2` | 7 | 732 | `Microsoft.Data.Sqlite`, `Hosting.WindowsServices`, `System.Management` | `LocalSystem` Windows service host, Named Pipe server, SQLite state repo, process/policy/hosts enforcers, installer CLI helpers |
-| `src/IronLock.App` | `1.4.0` | 28 | ~4,320 | `CommunityToolkit.Mvvm` `8.4.0` | WPF desktop client (`Tasks` workspace with To Do List + timers), tray host, Win32/UIA/DWM integrations, local activity collector, built-in `--self-test` smoke suite |
-| `tests/IronLock.Shared.Tests` | `1.1.2` | 13 | ~1,675 | `xunit` `2.9.3`, `Microsoft.NET.Test.Sdk` | Unit and integration tests for `Shared`, `Tracking`, `Service`, and `App` internals (`138` tests) |
-| **Total** | — | **67** | **~8,520** | — | — |
+| `src/IronLock.Service` | `1.2.0` | 7 | ~800 | `Microsoft.Data.Sqlite`, `Hosting.WindowsServices`, `System.Management` | `LocalSystem` Windows service & `--user` non-admin worker, Named Pipe server, SQLite state repo, process/policy/hosts enforcers (with empty parent registry cleanup & hosts ACL preservation) |
+| `src/IronLock.App` | `1.5.0` | 33 | ~4,800 | `CommunityToolkit.Mvvm` `8.4.0` | WPF desktop client (`Tasks` workspace, Drag & Drop preset ordering, Daily Cap `BudgetMeter`, In-App GitHub Updates, `InstallMode.User` support), tray host, Win32/UIA/DWM integrations, `--self-test` smoke suite |
+| `tests/IronLock.Shared.Tests` | `1.2.0` | 13 | ~1,760 | `xunit` `2.9.3`, `Microsoft.NET.Test.Sdk` | Unit and integration tests for `Shared`, `Tracking`, `Service`, and `App` internals (`143` tests) |
+| **Total** | — | **72** | **~9,225** | — | — |
 
-> **Why versions intentionally diverge (`1.1.2` vs `1.4.0`):** `Directory.Build.props` pins `<Version>1.1.2</Version>` and `<Deterministic>true</Deterministic>`, inherited by `IronLock.Shared` and `IronLock.Service`. `IronLock.App`, `IronLock.Tracking`, and `installer/IronLock.iss` override to `1.4.0`. Because `1.4.0` changes only desktop and personal tracking code, `IronLock.Service.exe` remains byte-identical; Inno Setup (`PrepareToInstall`) checks its SHA-256 and leaves the healthy running Windows service untouched so active locks are never interrupted.
+> **Version strategy (`1.2.0` vs `1.5.0`):** `Directory.Build.props` pins `<Version>1.2.0</Version>` and `<Deterministic>true</Deterministic>` for `IronLock.Shared` and `IronLock.Service`; `IronLock.App` and `installer/IronLock.iss` are `1.5.0` (`IronLock.Tracking` is `1.4.0`). Inno Setup offers both **Full protection (administrator)** (installing `IronLockService` with SHA-256 `KeepService` preservation) and **This account only (no administrator)** (per-user install writing `mode.txt = user`).
 
 ---
 
@@ -84,9 +84,9 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    App["IronLock.App (1.4.0)"] --> Shared["IronLock.Shared (1.1.2)"]
+    App["IronLock.App (1.5.0)"] --> Shared["IronLock.Shared (1.2.0)"]
     App --> Tracking["IronLock.Tracking (1.4.0)"]
-    Service["IronLock.Service (1.1.2)"] --> Shared
+    Service["IronLock.Service (1.2.0)"] --> Shared
     Tests["IronLock.Shared.Tests"] --> Shared
     Tests --> Service
     Tests --> Tracking
@@ -103,7 +103,8 @@ Note that `IronLock.Tracking` has **zero reference** to `IronLock.Shared` or `Ir
 - `IronLock.sln` — Visual Studio solution with 4 `src/` projects and 1 `tests/` project.
 - `Directory.Build.props` — Shared build properties (`net8.0-windows`, nullable, implicit usings, C# 12, deterministic builds, base version `1.1.1`).
 - `build.ps1` — Full CI/release pipeline: `restore` → `build Release` → `test` → single-file ReadyToRun `win-x64` self-contained `publish` → `--self-test` smoke verification → Inno Setup compilation + `artifacts/SHA256SUMS.txt`. Supports `-SkipInstaller`, `-SkipSmoke`, `-DesktopOnly`, `-Compiler`.
-- `installer/IronLock.iss` — Inno Setup x64 installer (`AppVersion=1.4.0`, requires admin). Supports smart service preservation (`KeepService` via SHA-256 + `--wait-ready`), service provisioning/creation with auto-restart recovery (`1s/2s/5s`), Frozen-lock uninstall prompt (`--frozen` exit 20), and safe restoration (`--stop`, `--cleanup`, `sc delete`).
+- `installer/IronLock.iss` — Dual-mode Inno Setup x64 installer (`AppVersion=1.5.0`, `PrivilegesRequired=lowest` with UAC relaunch via `ShellExecuteW` for **Full protection** and per-user non-admin install for **This account only**). Supports smart service preservation (`KeepService` via SHA-256 + `--wait-ready`), service provisioning/creation with auto-restart recovery (`1s/2s/5s`), Frozen-lock uninstall prompt (`--frozen` exit 20), and safe restoration (`--stop`, `--cleanup`, `sc delete`).
+- `scripts/Install-IronLock.ps1` — PowerShell helper downloading the latest release (`po-azarakhsh/IronLocker`) via `gh` or GitHub REST API, verifying `SHA256SUMS.txt`, and launching Setup.
 - `installer/BeforeInstall.txt` — Pre-install disclosure shown by the wizard.
 - `scripts/MakeIcon.ps1` — Programmatically renders multi-resolution (`16..256px`) `src/IronLock.App/Assets/ironlock.ico` via WPF `DrawingVisual`.
 

@@ -16,11 +16,11 @@ internal sealed partial class DashboardViewModel : ObservableObject
         Detail = "Protection unavailable";
     }
 
-    public void Update(State snapshot, bool simulation)
+    public void Update(State snapshot, bool simulation, bool userMode = false)
     {
         bool ok = string.IsNullOrEmpty(snapshot.Health);
-        Connection = simulation ? "Simulation" : ok ? "Service active" : "Needs attention";
-        Detail = simulation ? "Blocking is off" : ok ? "Connected locally" : "Check dashboard";
+        Connection = simulation ? "Simulation" : ok ? userMode ? "This account" : "Service active" : "Needs attention";
+        Detail = simulation ? "Blocking is off" : ok ? userMode ? "Keep the tray running" : "Connected locally" : "Check dashboard";
 
         var day = DateOnly.FromDateTime(DateTime.Now);
         var stats = snapshot.Stats.GetValueOrDefault(day) ?? new();

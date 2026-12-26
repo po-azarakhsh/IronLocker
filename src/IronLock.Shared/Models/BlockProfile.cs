@@ -72,7 +72,7 @@ public static class BuiltInPresets
         return profile with { Apps = [..profile.Apps, WhatsAppRoot] };
     }
 
-    public static readonly Preset[] All =
+    public static readonly Preset[] LegacySocial =
     [
         new("Telegram", [new("Telegram.exe", Original: "Telegram.exe", Product: "Telegram Desktop"),
             new("Unigram.exe"), new("Kotatogram.exe")], ["web.telegram.org", "t.me", "telegram.me", "telegram.org"]),
@@ -84,12 +84,79 @@ public static class BuiltInPresets
             ["instagram.com", "www.instagram.com", "m.instagram.com", "i.instagram.com", "instagr.am"])
     ];
 
+    public static readonly Preset[] Social =
+    [
+        ..LegacySocial,
+        new("Facebook", [new("Facebook.exe")],
+            ["facebook.com", "www.facebook.com", "m.facebook.com", "web.facebook.com", "fb.com", "fb.me"]),
+        new("TikTok", [new("TikTok.exe")],
+            ["tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com"]),
+        new("Reddit", [new("Reddit.exe")],
+            ["reddit.com", "www.reddit.com", "old.reddit.com", "m.reddit.com", "redd.it"]),
+        new("Snapchat", [new("Snapchat.exe")],
+            ["snapchat.com", "www.snapchat.com", "web.snapchat.com"]),
+        new("LinkedIn", [new("LinkedIn.exe")],
+            ["linkedin.com", "www.linkedin.com", "lnkd.in"])
+    ];
+
+    public static readonly Preset Shopping = new("Shopping",
+        [new("WindowsShoppingApp.exe"), new("Amazon.exe"), new("Amazon Shopping.exe"),
+            new("eBay.exe"), new("Walmart.exe"), new("Target.exe"), new("BestBuy.exe"), new("Etsy.exe")],
+        ["amazon.com", "ebay.com", "walmart.com", "target.com", "etsy.com", "aliexpress.com",
+            "temu.com", "shein.com", "bestbuy.com", "costco.com", "wayfair.com", "newegg.com",
+            "alibaba.com", "homedepot.com", "ikea.com", "macys.com"]);
+
+    public static readonly Preset[] All = [..Social, Shopping];
+
+    private static readonly AppRule[] LegacyGamingApps = [new("Steam.exe"), new("Discord.exe")];
+    private static readonly string[] LegacyGamingSites =
+        ["twitch.tv", "store.steampowered.com", "discord.com", "netflix.com"];
+
+    public static BlockProfile WithSocial(BlockProfile profile) => profile.Add(
+        Social.SelectMany(x => x.Apps), Social.SelectMany(x => x.Sites));
+
+    public static BlockProfile GamingDefault() => new()
+    {
+        Name = "Gaming & Entertainment",
+        Apps =
+        [
+            new("Steam.exe"), new("Discord.exe"), new("EpicGamesLauncher.exe"), new("Battle.net.exe"),
+            new("GalaxyClient.exe"), new("EADesktop.exe"), new("upc.exe"), new("RobloxPlayerBeta.exe")
+        ],
+        Sites =
+        [
+            "twitch.tv", "store.steampowered.com", "discord.com", "netflix.com", "epicgames.com",
+            "battle.net", "gog.com", "ea.com", "ubisoft.com", "roblox.com", "disneyplus.com", "hulu.com"
+        ]
+    };
+
+    public static BlockProfile SocialDefault() => WithSocial(new() { Name = "Social apps" });
+
     public static List<BlockProfile> Seed() =>
     [
-        new() { Apps = All.SelectMany(x => x.Apps).ToArray(), Sites = All.SelectMany(x => x.Sites).ToArray() },
-        new() { Name = "Gaming & Entertainment", Apps = [new("Steam.exe"), new("Discord.exe")],
-            Sites = ["twitch.tv", "store.steampowered.com", "discord.com", "netflix.com"] },
+        WithSocial(new()).Normalize(),
+        GamingDefault().Normalize(),
         new() { Name = "Strict Study Allowlist", Study = true, Exceptions =
-            ["youtube.com", "scholar.google.com", "github.com", "stackoverflow.com", "arxiv.org"] }
+            ["youtube.com", "scholar.google.com", "github.com", "stackoverflow.com", "arxiv.org"] },
+        SocialDefault().Normalize()
     ];
+
+    // Apply once on upgrade. Only extend profiles that still match the complete previous defaults.
+    public static BlockProfile UpgradeDefaultPresets(BlockProfile profile)
+    {
+        if (profile.Name == "Gaming & Entertainment" && IsLegacyGaming(profile))
+            return GamingDefault() with { Id = profile.Id };
+        if (LegacySocial.All(p => p.Selected(profile)) && Social.Any(p => !p.Selected(profile)))
+        {
+            var expanded = WithSocial(profile);
+            if (expanded.Apps.Length + expanded.Sites.Length + expanded.Exceptions.Length <= BlockProfile.MaxRules)
+                return expanded;
+        }
+        return profile;
+    }
+
+    private static bool IsLegacyGaming(BlockProfile profile) =>
+        !profile.Study && profile.Exceptions.Length == 0 &&
+        profile.Apps.Select(a => a.Key).OrderBy(x => x).SequenceEqual(LegacyGamingApps.Select(a => a.Key).OrderBy(x => x)) &&
+        profile.Sites.OrderBy(x => x).SequenceEqual(LegacyGamingSites.OrderBy(x => x));
 }

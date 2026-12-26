@@ -53,7 +53,7 @@ internal sealed class ForegroundReader
         catch (Exception) { return null; } // Windows can disappear during a sample.
     }
 
-    private static bool IsToolbarControl(AutomationElement root,AutomationElement edit)
+    internal static bool IsToolbarControl(AutomationElement root,AutomationElement edit)
     {
         var walker=TreeWalker.ControlViewWalker;
         for(var i=0;i<32;i++)
@@ -66,7 +66,7 @@ internal sealed class ForegroundReader
         return false;
     }
 
-    private static AutomationElement? FindBar(AutomationElement root)
+    internal static AutomationElement? FindBar(AutomationElement root)
     {
         // Search only the browser's own controls. Do not descend into web documents,
         // which may contain a very large tree of unrelated or sensitive form fields.

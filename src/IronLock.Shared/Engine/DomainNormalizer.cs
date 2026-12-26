@@ -48,6 +48,14 @@ public static partial class DomainNormalizer
 
 public sealed record EnforcementPlan(AppRule[] Apps, string[] Block, string[] Allow, string[] Hosts)
 {
+    private static readonly string[] CommonSubdomains = ["www.", "m.", "mobile.", "api.", "web."];
+
+    private static IEnumerable<string> ExpandHosts(string site) =>
+        CommonSubdomains.Any(prefix => site.StartsWith(prefix, StringComparison.Ordinal) &&
+            site.IndexOf('.', prefix.Length) >= 0)
+            ? [site]
+            : CommonSubdomains.Select(prefix => prefix + site).Prepend(site);
+
     public static EnforcementPlan From(IEnumerable<BlockProfile> source)
     {
         var profiles = source.ToArray();
@@ -58,7 +66,7 @@ public sealed record EnforcementPlan(AppRule[] Apps, string[] Block, string[] Al
         if (blocks.Length > 1000 || allow.Length > 1000)
             throw new ArgumentException("Browser policies accept up to 1,000 rules. Reduce the list.");
         var hosts = sites.Where(s => !s.Contains('/'))
-            .SelectMany(s => new[] { "", "www.", "m.", "mobile.", "api.", "web." }.Select(prefix => prefix + s))
+            .SelectMany(ExpandHosts)
             .Where(h => h.Length <= 253 && !allow.Any(e => e.Split('/')[0] == h || DomainNormalizer.Matches(e, h)))
             .Distinct().Order(StringComparer.Ordinal).ToArray();
         return new(profiles.SelectMany(p => p.Apps).Distinct().ToArray(), blocks, allow, hosts);

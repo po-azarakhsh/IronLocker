@@ -233,6 +233,31 @@ public class CoreTests
     }
 
     [Fact]
+    public void EnforcementPlanAvoidsRedundantSubdomainPrefixes()
+    {
+        var defaults = BuiltInPresets.Seed()[0].Normalize();
+        var plan = EnforcementPlan.From([defaults, new BlockProfile { Sites = ["www.linkedin.com", "web.dev", "api.ai"] }]);
+        Assert.Contains("instagram.com", plan.Hosts);
+        Assert.Contains("www.instagram.com", plan.Hosts);
+        Assert.Contains("m.instagram.com", plan.Hosts);
+        Assert.Contains("web.whatsapp.com", plan.Hosts);
+        Assert.Contains("api.whatsapp.com", plan.Hosts);
+        Assert.Contains("www.linkedin.com", plan.Hosts);
+        Assert.Contains("web.dev", plan.Hosts);
+        Assert.Contains("www.web.dev", plan.Hosts);
+        Assert.Contains("api.ai", plan.Hosts);
+        Assert.Contains("www.api.ai", plan.Hosts);
+        Assert.DoesNotContain("www.www.instagram.com", plan.Hosts);
+        Assert.DoesNotContain("m.www.instagram.com", plan.Hosts);
+        Assert.DoesNotContain("web.m.instagram.com", plan.Hosts);
+        Assert.DoesNotContain("www.web.whatsapp.com", plan.Hosts);
+        Assert.DoesNotContain("web.api.whatsapp.com", plan.Hosts);
+        Assert.DoesNotContain("www.mobile.twitter.com", plan.Hosts);
+        Assert.DoesNotContain("www.www.linkedin.com", plan.Hosts);
+        Assert.DoesNotContain("m.www.linkedin.com", plan.Hosts);
+    }
+
+    [Fact]
     public void BudgetLocksUntilMidnight()
     {
         Guid id = state.Profiles[0].Id;

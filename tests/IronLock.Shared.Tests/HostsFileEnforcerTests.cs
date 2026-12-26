@@ -62,6 +62,16 @@ public sealed class HostsFileEnforcerTests : IDisposable
         Assert.Single(folder.GetFiles());
     }
 
+    [Fact]
+    public void CommitDoesNotMaskOriginalErrorWhenDestinationIsMissing()
+    {
+        string missingTemp = Path.Combine(folder.FullName, "missing.tmp");
+        string missingDest = Path.Combine(folder.FullName, "missing.hosts");
+        var ex = Assert.Throws<FileNotFoundException>(() =>
+            HostsFileEnforcer.Commit(missingTemp, missingDest, FileAttributes.Normal));
+        Assert.DoesNotContain("missing.hosts", ex.FileName ?? "", StringComparison.OrdinalIgnoreCase);
+    }
+
     public void Dispose()
     {
         foreach (var file in folder.GetFiles())

@@ -78,7 +78,7 @@ internal sealed class HostsFileEnforcer : IDisposable
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 
-    private static void Commit(string temp, string path, FileAttributes original)
+    internal static void Commit(string temp, string path, FileAttributes original)
     {
         // Windows denies replacement of a read-only destination even for SYSTEM.
         // Keep the original DACL and limit the attribute change to the actual swap.
@@ -96,11 +96,14 @@ internal sealed class HostsFileEnforcer : IDisposable
         }
         finally
         {
-            var current = File.GetAttributes(path);
-            if (!current.HasFlag(FileAttributes.ReparsePoint) && current != original)
-                File.SetAttributes(path,original);
+            if (File.Exists(path))
+            {
+                var current = File.GetAttributes(path);
+                if (!current.HasFlag(FileAttributes.ReparsePoint) && current != original)
+                    File.SetAttributes(path,original);
+            }
         }
-        File.Delete(backup);
+        if (File.Exists(backup)) File.Delete(backup);
     }
     public void Dispose() => watch.Dispose();
 }

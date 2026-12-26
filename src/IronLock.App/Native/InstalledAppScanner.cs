@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -9,18 +11,30 @@ namespace IronLock.App;
 
 internal static class InstalledAppScanner
 {
+    private static readonly ConcurrentDictionary<string, ImageSource?> Icons = new(StringComparer.OrdinalIgnoreCase);
+
     public static ImageSource? IconFor(string? path)
     {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        if (Icons.TryGetValue(path, out var cached)) return cached;
+        ImageSource? image = null;
         try
         {
-            if (!File.Exists(path)) return null;
-            using var icon = Icon.ExtractAssociatedIcon(path);
-            if (icon == null) return null;
-            var image = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty,BitmapSizeOptions.FromWidthAndHeight(24,24));
-            image.Freeze();
-            return image;
+            if (File.Exists(path))
+            {
+                using var icon = Icon.ExtractAssociatedIcon(path);
+                if (icon != null)
+                {
+                    var bitmap = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty, BitmapSizeOptions.FromWidthAndHeight(24, 24));
+                    bitmap.Freeze();
+                    image = bitmap;
+                }
+            }
         }
-        catch { return null; }
+        catch { }
+        if (Icons.Count >= 512) Icons.Clear();
+        Icons[path] = image;
+        return image;
     }
 
     public static string[] Running()
@@ -42,16 +56,40 @@ internal static class InstalledAppScanner
     public static string[] Installed()
     {
         var results = new List<string>();
-        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
-        foreach (var root in new[] { Environment.SpecialFolder.Programs,Environment.SpecialFolder.CommonPrograms })
+        var shellType = Type.GetTypeFromProgID("WScript.Shell");
+        object? shellObj = shellType == null ? null : Activator.CreateInstance(shellType);
+        try
         {
-            string folder=Environment.GetFolderPath(root);
-            if (!Directory.Exists(folder)) continue;
-            foreach(string link in Directory.EnumerateFiles(folder,"*.lnk",new EnumerationOptions
-                { RecurseSubdirectories=true, IgnoreInaccessible=true, AttributesToSkip=FileAttributes.ReparsePoint }))
+            if (shellObj != null)
             {
-                try { results.Add((string)shell.CreateShortcut(link).TargetPath); } catch { }
+                dynamic shell = shellObj;
+                foreach (var root in new[] { Environment.SpecialFolder.Programs,Environment.SpecialFolder.CommonPrograms })
+                {
+                    string folder=Environment.GetFolderPath(root);
+                    if (!Directory.Exists(folder)) continue;
+                    foreach(string link in Directory.EnumerateFiles(folder,"*.lnk",new EnumerationOptions
+                        { RecurseSubdirectories=true, IgnoreInaccessible=true, AttributesToSkip=FileAttributes.ReparsePoint }))
+                    {
+                        object? shortcut = null;
+                        try
+                        {
+                            shortcut = shell.CreateShortcut(link);
+                            results.Add((string)((dynamic)shortcut).TargetPath);
+                        }
+                        catch { }
+                        finally
+                        {
+                            if (shortcut != null && Marshal.IsComObject(shortcut))
+                                Marshal.FinalReleaseComObject(shortcut);
+                        }
+                    }
+                }
             }
+        }
+        finally
+        {
+            if (shellObj != null && Marshal.IsComObject(shellObj))
+                Marshal.FinalReleaseComObject(shellObj);
         }
         // Read registered MSIX package manifests for the current desktop account.
         using var packages = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(

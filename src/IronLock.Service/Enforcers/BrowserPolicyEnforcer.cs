@@ -10,17 +10,65 @@ internal sealed class PolicyBackup
     public Dictionary<string,string> Owned { get; set; } = [];
 }
 
-internal sealed class BrowserPolicyEnforcer(StateRepository repo)
+internal interface IPolicyKey : IDisposable
+{
+    string[] GetValueNames();
+    object? GetValue(string name);
+    void SetValue(string name, string value);
+    void DeleteValue(string name);
+    int ValueCount { get; }
+    int SubKeyCount { get; }
+}
+
+internal interface IPolicyRegistry
+{
+    IPolicyKey? OpenSubKey(string path);
+    IPolicyKey CreateSubKey(string path);
+    void DeleteSubKey(string path);
+}
+
+internal sealed class WindowsPolicyRegistry : IPolicyRegistry
+{
+    public static readonly WindowsPolicyRegistry Instance = new();
+    public IPolicyKey? OpenSubKey(string path) => Registry.LocalMachine.OpenSubKey(path) is {} k ? new Key(k) : null;
+    public IPolicyKey CreateSubKey(string path) => new Key(Registry.LocalMachine.CreateSubKey(path));
+    public void DeleteSubKey(string path) => Registry.LocalMachine.DeleteSubKey(path, false);
+
+    private sealed class Key(RegistryKey inner) : IPolicyKey
+    {
+        public string[] GetValueNames() => inner.GetValueNames();
+        public object? GetValue(string name) => inner.GetValue(name);
+        public void SetValue(string name, string value) => inner.SetValue(name, value);
+        public void DeleteValue(string name) => inner.DeleteValue(name, false);
+        public int ValueCount => inner.ValueCount;
+        public int SubKeyCount => inner.SubKeyCount;
+        public void Dispose() => inner.Dispose();
+    }
+}
+
+internal sealed class BrowserPolicyEnforcer(StateRepository repo, IPolicyRegistry registry, Action? notify)
 {
     private readonly Dictionary<string, PolicyBackup> backups = repo.Load<Dictionary<string,PolicyBackup>>("policies");
     private const string Policies = @"SOFTWARE\Policies\";
     private static readonly string[] Chromium = [@"Google\Chrome", @"Microsoft\Edge", @"BraveSoftware\Brave", "Vivaldi", @"Opera Software\Opera"];
+
+    public BrowserPolicyEnforcer(StateRepository repo) : this(repo, WindowsPolicyRegistry.Instance, BroadcastPolicyRefresh) { }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr wParam, string lParam,
         uint flags, uint timeout, out IntPtr result);
     [DllImport("userenv.dll")]
     private static extern bool RefreshPolicyEx(bool machine, uint options);
+
+    private static void BroadcastPolicyRefresh() =>
+        _ = Task.Run(() => {
+            try
+            {
+                SendMessageTimeout(new(0xffff),0x1a,IntPtr.Zero,"Policy",2,100,out _);
+                RefreshPolicyEx(true,0);
+            }
+            catch { }
+        });
 
     public void Apply(EnforcementPlan plan)
     {
@@ -55,17 +103,13 @@ internal sealed class BrowserPolicyEnforcer(StateRepository repo)
             }
             catch (Exception e) { errors.Add(e); }
         }
-        if (changed)
-            _ = Task.Run(() => {
-                SendMessageTimeout(new(0xffff),0x1a,IntPtr.Zero,"Policy",2,100,out _);
-                RefreshPolicyEx(true,0);
-            });
+        if (changed) notify?.Invoke();
         if (errors.Count > 0) throw new IOException("Browser policy: " + errors[0].Message);
     }
 
     private bool HasExternalValues(string path)
     {
-        using var key = Registry.LocalMachine.OpenSubKey(path);
+        using var key = registry.OpenSubKey(path);
         if (key == null) return false;
         backups.TryGetValue(path,out var b);
         return key.GetValueNames().Any(k => b == null || !b.Owned.TryGetValue(k,out var value) ||
@@ -77,7 +121,7 @@ internal sealed class BrowserPolicyEnforcer(StateRepository repo)
     private bool Reconcile(string path, string[] desired)
     {
         if (desired.Length == 0 && !backups.ContainsKey(path)) return false;
-        using var existing = Registry.LocalMachine.OpenSubKey(path);
+        using var existing = registry.OpenSubKey(path);
         if (!backups.TryGetValue(path, out var b))
         {
             b = new() { Existed = existing != null };
@@ -95,7 +139,7 @@ internal sealed class BrowserPolicyEnforcer(StateRepository repo)
         }
         bool changed = false;
         bool remove;
-        using (var key = Registry.LocalMachine.CreateSubKey(path))
+        using (var key = registry.CreateSubKey(path))
         {
             var taken = key.GetValueNames().ToHashSet();
             var missing = desired.ToHashSet();
@@ -111,7 +155,7 @@ internal sealed class BrowserPolicyEnforcer(StateRepository repo)
                         taken.Add(pair.Key);
                         continue;
                     }
-                    if (current != null) { key.DeleteValue(pair.Key,false); changed = true; }
+                    if (current != null) { key.DeleteValue(pair.Key); changed = true; }
                     taken.Remove(pair.Key);
                 }
                 b.Owned.Remove(pair.Key);
@@ -138,7 +182,7 @@ internal sealed class BrowserPolicyEnforcer(StateRepository repo)
             }
             remove = !b.Existed && key.ValueCount == 0 && key.SubKeyCount == 0;
         }
-        if (remove) Registry.LocalMachine.DeleteSubKey(path, false);
+        if (remove) registry.DeleteSubKey(path);
         if (desired.Length == 0)
         {
             backups.Remove(path);

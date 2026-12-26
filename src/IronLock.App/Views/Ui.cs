@@ -105,22 +105,24 @@ internal static class Ui
     public static string ShortTime(int s) => s>=3600 ? $"{s/3600}h {s/60%60}m" : $"{s/60}m";
     public static T Center<T>(T element) where T:FrameworkElement { element.HorizontalAlignment=HorizontalAlignment.Center; return element; }
 
-    public static Border Logo(int preset)
+    public static Border Logo(string preset)
     {
+        bool filled = preset is "Telegram" or "YouTube Shorts";
+        bool round = preset is "Telegram" or "WhatsApp";
         var (color,geom) = preset switch
         {
-            0 => ("#299EDA","M2,12 L22,4 18,21 11,16 8,19 8,15 18,8 7,14 Z"),
-            1 => ("#222633","M3,3 L8,3 21,21 16,21 Z M3,21 L10,13 M14,10 L21,3"),
-            2 => ("#F3364C","M6,3 L20,12 6,21 Z"),
-            3 => ("#1EBD7B","M4,20 L5,16 A9,9 0 1 1 8,20 Z M8,7 Q6,12 11,15 Q16,18 17,14 L14,13 13,14 Q10,13 10,10 L11,9 Z"),
+            "Telegram" => ("#299EDA","M2,12 L22,4 18,21 11,16 8,19 8,15 18,8 7,14 Z"),
+            "X / Twitter" => ("#222633","M3,3 L8,3 21,21 16,21 Z M3,21 L10,13 M14,10 L21,3"),
+            "YouTube Shorts" => ("#F3364C","M6,3 L20,12 6,21 Z"),
+            "WhatsApp" => ("#1EBD7B","M4,20 L5,16 A9,9 0 1 1 8,20 Z M8,7 Q6,12 11,15 Q16,18 17,14 L14,13 13,14 Q10,13 10,10 L11,9 Z"),
             _ => ("#CF438D","M7,3 L17,3 Q21,3 21,7 L21,17 Q21,21 17,21 L7,21 Q3,21 3,17 L3,7 Q3,3 7,3 Z M16,12 A4,4 0 1 1 8,12 A4,4 0 1 1 16,12 M17,7 L18,7")
         };
         var logo = new System.Windows.Shapes.Path { Data=Geometry.Parse(geom),
-            Stroke=Brushes.White,Fill=preset is 0 or 2? Brushes.White:null,StrokeThickness=preset is 0 or 2 ? .7:1.65,
+            Stroke=Brushes.White,Fill=filled? Brushes.White:null,StrokeThickness=filled ? .7:1.65,
             StrokeLineJoin=PenLineJoin.Round,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center,
             Width=24,Height=24 };
-        return new() { Child=logo,Background=preset==4 ? new LinearGradientBrush(Colors.MediumPurple,Colors.OrangeRed,55) : Brush(color),
-            Width=36,Height=36,CornerRadius=new(preset is 0 or 3?18:11),VerticalAlignment=VerticalAlignment.Center };
+        return new() { Child=logo,Background=preset=="Instagram" ? new LinearGradientBrush(Colors.MediumPurple,Colors.OrangeRed,55) : Brush(color),
+            Width=36,Height=36,CornerRadius=new(round?18:11),VerticalAlignment=VerticalAlignment.Center };
     }
 }
 

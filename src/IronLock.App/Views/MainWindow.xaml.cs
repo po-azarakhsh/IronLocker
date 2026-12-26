@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     private int page;
     private bool busy,online,observing;
     private string signature = "";
+    private string viewedProfileLock = "";
     private long? lastNotice;
     private TimerRing? ring;
     private string durationText = "60";
@@ -111,8 +112,13 @@ public partial class MainWindow : Window
         Body.IsEnabled=HeaderAction.IsEnabled=PersonalPage;
     }
 
+    private static string ProfileLockKey(State snapshot, Guid profileId) =>
+        string.Join('|', snapshot.Sessions.Where(x => x.Profile.Id == profileId)
+            .Select(x => $"{x.Id}{x.ActivePass}{x.Profile.Apps.Length}{x.Profile.Sites.Length}"));
+
     private void Accept(State next,bool redraw)
     {
+        var previous = state;
         if (!online) { redraw=true; current=next.Sessions.FirstOrDefault()?.Profile.Id??next.Profiles[0].Id; }
         state=next;
         activity.Boot=next.Boot;
@@ -127,8 +133,14 @@ public partial class MainWindow : Window
         string fingerprint=string.Join('|',state.Sessions.Select(s=>$"{s.Id}{s.ActivePass}{s.EscapeWait==0}{s.Cooldown==0}"));
         if (redraw || fingerprint!=signature)
         {
-            signature=fingerprint;
-            if (!PersonalPage) Draw();
+            bool defer = !redraw && !PersonalPage && Keyboard.FocusedElement is TextBox &&
+                ((page == 1 && ProfileLockKey(next, draft?.Id ?? Selected.Id) == viewedProfileLock) ||
+                 (page == 2 && previous.Schedules.Count == next.Schedules.Count && previous.Budgets.Count == next.Budgets.Count));
+            if (!defer)
+            {
+                signature=fingerprint;
+                if (!PersonalPage) Draw();
+            }
         }
         if (lastNotice!=null && lastNotice!=next.NoticeId && !test) Toast(next.Notice);
         lastNotice=next.NoticeId;
@@ -184,6 +196,7 @@ public partial class MainWindow : Window
     private void Draw()
     {
         ring=null; allowance=null; times.Clear();
+        viewedProfileLock = page == 1 ? ProfileLockKey(state, draft?.Id ?? Selected.Id) : "";
         Nav.Children.Clear();
         Nav.Children.Add(Text("WORKSPACE",11,"Muted",true).Space(12,b:13));
         Body.IsEnabled=HeaderAction.IsEnabled=online || PersonalPage;
@@ -291,7 +304,7 @@ public partial class MainWindow : Window
                 Btn("+30 min",()=>_=Send(new(Op.Extend,s.Id,Minutes:30))),Btn("More",()=>Manage(s))).Space(b:12));
             allowance=Text(PassText(s),13,"Dim");
             var pass=Btn(s.ActivePass?"Re-lock now":"Use pass",()=>{
-                if(s.ActivePass) _=Send(new(Op.Relock,s.Id)); else PassDialog(s);
+                if(s.ActivePass) _=Send(new(Op.Relock,s.Id)); else _=PassDialog(s);
             },true);
             pass.IsEnabled=s.ActivePass || LockTimerStateMachine.CanUse(s);
             left.Children.Add(Pair(Stack(Text("Usage allowance",14,"Ink",true),allowance),pass));
@@ -311,10 +324,15 @@ public partial class MainWindow : Window
                 if (!await Send(s==null?new(Op.SaveProfile,Profile:added):new(Op.Add,s.Id,
                     new() { Apps=added.Apps.Where(x=>preset.Apps.Any(a=>a.Key==x.Key)).ToArray(),Sites=preset.Sites }))) Draw();
             };
-            var caption=i==2?"Path only · Keeps videos open":i==1?"Apps, domains & short links":"Desktop & web";
-            var item=Row(Logo(i).Space(r:12),Stack(Text(preset.Name+(i==2?" only":""),14,"Ink",true),Text(caption,12,"Dim").Space(t:3)));
+            var (title,caption) = preset.Name switch
+            {
+                "YouTube Shorts" => (preset.Name+" only","Path only · Keeps videos open"),
+                "X / Twitter" => (preset.Name,"Apps, domains & short links"),
+                _ => (preset.Name,"Desktop & web")
+            };
+            var item=Row(Logo(preset.Name).Space(r:12),Stack(Text(title,14,"Ink",true),Text(caption,12,"Dim").Space(t:3)));
             right.Children.Add(Pair(item,toggle).Space(t:16,b:16));
-            if (i<4) right.Children.Add(Line());
+            if (i<BuiltInPresets.All.Length-1) right.Children.Add(Line());
         }
         right.Children.Add(Line());
         right.Children.Add(Pair(Text($"{p.Apps.Length} apps   ·   {p.Sites.Length} sites & paths",13,"Dim"),Link("+ Add rules",()=>Navigate(1))).Space(t:12));

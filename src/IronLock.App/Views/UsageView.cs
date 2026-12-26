@@ -110,16 +110,16 @@ internal sealed class UsageView : StackPanel
     private static Border Badge(UsageRow row,int index)
     {
         string title=Display(row);
-        int preset=row.Name switch
+        string? preset=row.Name switch
         {
-            "telegram.exe" or "web.telegram.org"=>0,
-            "x.com" or "twitter.com"=>1,
-            "youtube.com"=>2,
-            "whatsapp.exe" or "web.whatsapp.com"=>3,
-            "instagram.com"=>4,
-            _=>-1
+            "telegram.exe" or "web.telegram.org"=>"Telegram",
+            "x.com" or "twitter.com"=>"X / Twitter",
+            "youtube.com"=>"YouTube Shorts",
+            "whatsapp.exe" or "whatsapp.root.exe" or "whatsappnative.exe" or "web.whatsapp.com"=>"WhatsApp",
+            "instagram.com"=>"Instagram",
+            _=>null
         };
-        if(preset>=0)return Logo(preset);
+        if(preset!=null)return Logo(preset);
         string accent=index%3==0?"Accent":index%3==1?"Green":"Amber";
         var icon=Surface(Center(Text(title.Length>0?
             System.Globalization.StringInfo.GetNextTextElement(title).ToUpperInvariant():"?",16,accent,true)),0,"Hover",10);

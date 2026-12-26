@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows.Automation;
 
 namespace IronLock.App;
@@ -10,39 +11,53 @@ internal static class BrowserTabSweeper
     private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")]
     private static extern int GetWindowThreadProcessId(IntPtr hwnd,out int pid);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hwnd,StringBuilder name,int capacity);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+    private static extern IntPtr FindWindowEx(IntPtr parent,IntPtr after,string className,string? title);
 
     private static PropertyCondition Is(ControlType type) => new(AutomationElement.ControlTypeProperty,type);
-    private static bool InBrowserChrome(AutomationElement element)
+
+    internal static bool IsSupportedBrowser(string exe) => BrowserSupport.IsBrowser(exe);
+
+    // Bounded BFS over browser chrome only. Never descend into web documents.
+    private static AutomationElement[] FindChromeTabs(AutomationElement root)
     {
-        // Page content can expose controls with the same names as browser controls.
-        var walker = TreeWalker.ControlViewWalker;
-        for (int depth=0;depth<24;depth++)
+        var walker=TreeWalker.ControlViewWalker;
+        var queue=new Queue<AutomationElement>();
+        var tabs=new List<AutomationElement>();
+        queue.Enqueue(root);
+        int examined=0;
+        while(queue.TryDequeue(out var parent) && examined<640)
         {
-            element = walker.GetParent(element);
-            if (element == null || element.Current.ControlType == ControlType.Document) return false;
-            if (element.Current.ControlType == ControlType.Window) return true;
+            for(var item=walker.GetFirstChild(parent); item!=null && examined++<640; item=walker.GetNextSibling(item))
+            {
+                var type=item.Current.ControlType;
+                if(type==ControlType.Document || type==ControlType.ListItem) continue;
+                if(type==ControlType.TabItem)
+                {
+                    if(!item.Current.IsOffscreen && ForegroundReader.IsToolbarControl(root,item))
+                        tabs.Add(item);
+                    continue;
+                }
+                if(type!=ControlType.Button && type!=ControlType.Text && type!=ControlType.Image &&
+                   type!=ControlType.Edit) queue.Enqueue(item);
+            }
         }
-        return false;
-    }
-    private static bool Address(AutomationElement el)
-    {
-        var id = el.Current.AutomationId;
-        return id is "addressEditBox" or "urlbar-input" or "omnibox" ||
-            el.Current.Name is "Address and search bar" or "Search or enter web address" or "Address bar";
+        return tabs.ToArray();
     }
 
     // No global keystrokes: invoke only a verified selected tab's own Close button.
     private static bool Close(AutomationElement root, IntPtr hwnd, AutomationElement bar, string before,
         Func<bool> stillBlocked)
     {
-        var tabs = root.FindAll(TreeScope.Descendants,Is(ControlType.TabItem)).Cast<AutomationElement>()
-            .Where(t => !t.Current.IsOffscreen && InBrowserChrome(t)).ToArray();
+        var tabs = FindChromeTabs(root);
         if (tabs.Length < 2) return false;
         var tab = tabs.SingleOrDefault(t=>t.TryGetCurrentPattern(SelectionItemPattern.Pattern,out var p) &&
             ((SelectionItemPattern)p).Current.IsSelected);
         if (tab == null || !tabs.Any(other=>other != tab && other.Current.ClassName == tab.Current.ClassName)) return false;
         var close = tab.FindAll(TreeScope.Descendants,Is(ControlType.Button)).Cast<AutomationElement>()
-            .FirstOrDefault(x=>x.Current.Name is "Close tab" or "Close" || x.Current.AutomationId == "TabCloseButton");
+            .FirstOrDefault(x=>x.Current.Name is "Close tab" or "Close" or "بستن زبانه" || x.Current.AutomationId == "TabCloseButton");
         if (close == null || !close.TryGetCurrentPattern(InvokePattern.Pattern,out var invoke) ||
             bar.Current.HasKeyboardFocus || ((ValuePattern)bar.GetCurrentPattern(ValuePattern.Pattern)).Current.Value != before ||
             GetForegroundWindow() != hwnd || !stillBlocked()) return false;
@@ -57,17 +72,26 @@ internal static class BrowserTabSweeper
         try
         {
             var hwnd = GetForegroundWindow();
+            if (hwnd == IntPtr.Zero) return ([],false);
             GetWindowThreadProcessId(hwnd,out int pid);
             if (pid == Environment.ProcessId || pid == 0) return ([],false);
+            var cls = new StringBuilder(128);
+            GetClassName(hwnd,cls,cls.Capacity);
+            if (cls.ToString() == "ApplicationFrameWindow")
+            {
+                var appWindow = FindWindowEx(hwnd,IntPtr.Zero,"Windows.UI.Core.CoreWindow",null);
+                if (appWindow != IntPtr.Zero) GetWindowThreadProcessId(appWindow,out pid);
+            }
             using var process = Process.GetProcessById(pid);
-            bool browser = ProcessFingerprintMatcher.Browsers.Contains(process.ProcessName + ".exe");
+            string exe = process.ProcessName + ".exe";
+            bool browser = IsSupportedBrowser(exe);
             string? address = null;
             if (browser)
             {
                 var root = AutomationElement.FromHandle(hwnd);
-                var bar = root.FindAll(TreeScope.Descendants,Is(ControlType.Edit)).Cast<AutomationElement>()
-                    .FirstOrDefault(e=> !e.Current.IsOffscreen && !e.Current.HasKeyboardFocus && Address(e) && InBrowserChrome(e));
-                if (bar == null || !bar.TryGetCurrentPattern(ValuePattern.Pattern,out var value)) return ([],false);
+                var bar = ForegroundReader.FindBar(root);
+                if (bar == null || bar.Current.IsOffscreen || bar.Current.HasKeyboardFocus ||
+                    !bar.TryGetCurrentPattern(ValuePattern.Pattern,out var value)) return ([],false);
                 string raw = ((ValuePattern)value).Current.Value;
                 if (raw.Length == 0 || raw.Contains(' ')) return ([],false);
                 address = DomainNormalizer.Normalize(raw.Split('?','#')[0]);

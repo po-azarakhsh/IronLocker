@@ -98,7 +98,7 @@ public partial class MainWindow
                 var field=Field("",512);
                 var suggest=Link("",()=>{}); suggest.Visibility=Visibility.Collapsed;
                 field.ToolTip="Example: youtube.com/shorts";
-                async void Add(string raw)
+                async Task Add(string raw)
                 {
                     try
                     {
@@ -116,10 +116,10 @@ public partial class MainWindow
                     suggest.Content="+ "+other;
                     suggest.Visibility=other==null || p.Sites.Contains(other)?Visibility.Collapsed:Visibility.Visible;
                 };
-                field.KeyDown+=(_,e)=>{ if (e.Key==System.Windows.Input.Key.Enter) Add(field.Text); };
-                suggest.Click+=(_,_)=>Add(DomainNormalizer.Suggest(field.Text)!);
+                field.KeyDown+=(_,e)=>{ if (e.Key==System.Windows.Input.Key.Enter) _=Add(field.Text); };
+                suggest.Click+=(_,_)=>{ if (DomainNormalizer.Suggest(field.Text) is {} other) _=Add(other); };
                 panel.Children.Add(Label("Domain or URL path"));
-                panel.Children.Add(Pair(field.Space(r:10),Btn(exceptions?"+ Add exception":"+ Add website",()=>Add(field.Text),true)).Space(b:9));
+                panel.Children.Add(Pair(field.Space(r:10),Btn(exceptions?"+ Add exception":"+ Add website",()=>_=Add(field.Text),true)).Space(b:9));
                 panel.Children.Add(suggest);
             }
             foreach(string url in exceptions?p.Exceptions:p.Sites)
@@ -159,7 +159,7 @@ public partial class MainWindow
         catch (Exception e) {Toast(e.Message);}
     }
 
-    private async void Pick(bool installed)
+    private void Pick(bool installed)
     {
         var search=Field();
         var results=Stack(Text("Reading applications…",14,"Dim"));
@@ -186,7 +186,6 @@ public partial class MainWindow
             }
             catch (Exception ex){dialog.Close();Toast(ex.Message);}
         };
-        await Task.Yield();
         dialog.ShowDialog();
     }
 }

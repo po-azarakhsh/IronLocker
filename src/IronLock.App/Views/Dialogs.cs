@@ -237,7 +237,7 @@ public partial class MainWindow
         {
             var b=Btn(s.EscapeWait>0?"Wait "+Clock(s.EscapeWait):s.EscapeWait==0?"End lock":"Emergency challenge",()=>{
                 w.Close();
-                if(s.EscapeWait==0)_=Send(new(Op.Escape,s.Id)); else Challenge(s);
+                if(s.EscapeWait==0)_=Send(new(Op.Escape,s.Id)); else _=Challenge(s);
             });
             b.IsEnabled=s.EscapeWait<=0;
             content.Children.Add(b);
@@ -245,10 +245,11 @@ public partial class MainWindow
         w.ShowDialog();
     }
 
-    private async void Challenge(LockSession s)
+    private async Task Challenge(LockSession s)
     {
         if(!await Send(new(Op.Challenge,s.Id)))return;
-        var sequence=Text(state.Sessions.First(x=>x.Id==s.Id).Challenge!,16,"Accent",true);
+        if(state.Sessions.Find(x=>x.Id==s.Id) is not { Challenge: {} code }) return;
+        var sequence=Text(code,16,"Accent",true);
         sequence.FontFamily=new FontFamily("Consolas");
         var answer=Field("",120);
         answer.AllowDrop=false;
@@ -260,7 +261,7 @@ public partial class MainWindow
         w.ShowDialog();
     }
 
-    private async void PassDialog(LockSession s)
+    private async Task PassDialog(LockSession s)
     {
         if(!await Send(new(Op.PreparePass,s.Id)))return;
         if(state.Sessions.Find(x=>x.Id==s.Id) is {} live)ShowPass(live);

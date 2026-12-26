@@ -14,10 +14,10 @@ internal static class Ui
     public static T Space<T>(this T item,double l=0,double t=0,double r=0,double b=0) where T: FrameworkElement
     { item.Margin = new(l,t,r,b); return item; }
 
-    public static TextBlock Text(string s, double size=14, string color="Ink", bool bold=false) =>
+    public static TextBlock Text(string s, double size=13, string color="Ink", bool bold=false) =>
         new() { Text=s,FontSize=size,Foreground=Brush(color),FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal };
 
-    public static TextBlock Glyph(string glyph, double size=16, string color="Dim")
+    public static TextBlock Glyph(string glyph, double size=14, string color="Dim")
     {
         var t = Text(glyph,size,color);
         t.FontFamily = new("Segoe Fluent Icons, Segoe MDL2 Assets");
@@ -25,8 +25,8 @@ internal static class Ui
         return t;
     }
 
-    public static TextBlock Label(string title) => Text(title,13,"Dim",true).Space(b:7);
-    public static TextBlock H(string title) => Text(title,18,"Ink",true);
+    public static TextBlock Label(string title) => Text(title,12,"Dim",true).Space(b:5);
+    public static TextBlock H(string title) => Text(title,15.5,"Ink",true);
     public static StackPanel Stack(params UIElement[] children)
     {
         var panel = new StackPanel();
@@ -66,19 +66,19 @@ internal static class Ui
         return grid;
     }
 
-    public static Border Surface(UIElement child, double padding=22, string bg="Card", double radius=18) =>
+    public static Border Surface(UIElement child, double padding=15, string bg="Card", double radius=14) =>
         new() { Child=child, Background=Brush(bg), BorderBrush=Brush("Rim"),BorderThickness=new(1),
             Padding=new(padding), CornerRadius=new(radius) };
     public static Border Line() => new() { Height=1, Background=Brush("Line") };
     public static Border Tag(string text,string color="Accent") =>
-        new() { Child=Text(text,12,color,true), CornerRadius=new(9),Padding=new(10,5,10,5),
+        new() { Child=Text(text,11,color,true), CornerRadius=new(7),Padding=new(8,3,8,3),
             Background=Brush(color=="Accent"?"Selected":"Hover"), VerticalAlignment=VerticalAlignment.Center,
             HorizontalAlignment=HorizontalAlignment.Left };
 
     public static Button Btn(string label,Action? action=null,bool primary=false,string? icon=null)
     {
-        var button = new Button { Content=icon==null ? label : Row(Glyph(icon,15,primary?"OnPrimary":"Ink").Space(r:9),
-            Text(label,14,primary?"OnPrimary":"Ink",true)), VerticalAlignment=VerticalAlignment.Center };
+        var button = new Button { Content=icon==null ? label : Row(Glyph(icon,13,primary?"OnPrimary":"Ink").Space(r:7),
+            Text(label,12.5,primary?"OnPrimary":"Ink",true)), VerticalAlignment=VerticalAlignment.Center };
         if (primary) { button.Background=Brush("Primary"); button.Foreground=Brush("OnPrimary"); }
         if (action!=null) button.Click += (_,_) => action();
         return button;
@@ -87,7 +87,7 @@ internal static class Ui
     public static Button Link(string label, Action action)
     {
         var b = Btn(label,action);
-        b.Padding=new(6,4,6,4);
+        b.Padding=new(5,3,5,3);
         b.Foreground = Brush("Accent");
         b.Background = b.BorderBrush = Brushes.Transparent;
         return b;
@@ -105,7 +105,7 @@ internal static class Ui
     {
         var box=new Grid();
         box.Children.Add(field);
-        var placeholder=Text(hint,13,"Muted").Space(l:12);
+        var placeholder=Text(hint,12,"Muted").Space(l:10);
         placeholder.IsHitTestVisible=false;
         placeholder.VerticalAlignment=VerticalAlignment.Center;
         box.Children.Add(placeholder);
@@ -220,8 +220,8 @@ internal static class Ui
                 break;
         }
         return new() {
-            Child=new Viewbox { Child=mark, Width=22, Height=22 },
-            Background=background, Width=36, Height=36, CornerRadius=new(radius),
+            Child=new Viewbox { Child=mark, Width=17, Height=17 },
+            Background=background, Width=28, Height=28, CornerRadius=new(Math.Min(radius, 14)),
             VerticalAlignment=VerticalAlignment.Center
         };
     }
@@ -236,7 +236,7 @@ internal sealed class TimerRing : FrameworkElement
     private readonly Color start,end;
     public TimerRing(LockSession? s, int seconds)
     {
-        Width=Height=248;
+        Width=Height=166;
         locked = s!=null;
         var primary = Ui.Brush("Primary") as LinearGradientBrush;
         var accent = (Ui.Brush("Accent") as SolidColorBrush)?.Color ?? Color.FromRgb(119,88,255);
@@ -244,11 +244,11 @@ internal sealed class TimerRing : FrameworkElement
         var defaultEnd = primary?.GradientStops.LastOrDefault()?.Color ?? accent;
         start = s?.Tier switch { Tier.Heavy=>Color.FromRgb(240,128,38), Tier.Frozen=>Colors.Crimson, _=>defaultStart };
         end = s?.Tier switch { Tier.Heavy=>Color.FromRgb(255,205,101), Tier.Frozen=>Colors.Coral, _=>defaultEnd };
-        time = Ui.Text("",36,"Ink",true);
+        time = Ui.Text("",25,"Ink",true);
         time.TextWrapping = TextWrapping.NoWrap;
         time.FontFamily = new FontFamily("Cascadia Mono, Consolas");
-        var symbol = Ui.Center(Ui.Glyph(locked?"\uE72E":"\uE785",22,locked?"Amber":"Accent")).Space(b:10);
-        var status = Ui.Center(Ui.Text(s == null ? "Ready to focus" : s.Tier + " lock",13,"Dim",true)).Space(t:5);
+        var symbol = Ui.Center(Ui.Glyph(locked?"\uE72E":"\uE785",16,locked?"Amber":"Accent")).Space(b:4);
+        var status = Ui.Center(Ui.Text(s == null ? "Ready to focus" : s.Tier + " lock",11,"Dim",true)).Space(t:2);
         container = new Border { Child=Ui.Stack(symbol,time,status), VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center };
         AddVisualChild(container);
         AddLogicalChild(container);
@@ -256,18 +256,18 @@ internal sealed class TimerRing : FrameworkElement
     }
     protected override int VisualChildrenCount=>1;
     protected override Visual GetVisualChild(int index)=>container;
-    protected override Size MeasureOverride(Size availableSize) { container.Measure(availableSize);return new(248,248); }
+    protected override Size MeasureOverride(Size availableSize) { container.Measure(availableSize);return new(166,166); }
     protected override Size ArrangeOverride(Size finalSize) { container.Arrange(new Rect(finalSize));return finalSize; }
     public void Update(int seconds,int duration)
     {
         time.Text=seconds==0 ? "--:--:--" : Ui.Countdown(seconds);
-        time.FontSize=Math.Min(36,288d/time.Text.Length);
+        time.FontSize=Math.Min(25,200d/time.Text.Length);
         progress=Math.Clamp((double)seconds/Math.Max(1,duration),0,1);
         InvalidateVisual();
     }
     protected override void OnRender(DrawingContext dc)
     {
-        var center = new Point(124,124);
+        var center = new Point(83,83);
         Point At(double degrees,double radius)
         {
             double theta=(degrees-90)*Math.PI/180;
@@ -275,19 +275,19 @@ internal sealed class TimerRing : FrameworkElement
         }
         var halo = new RadialGradientBrush(Color.FromArgb(4,start.R,start.G,start.B),Colors.Transparent);
         halo.GradientStops.Add(new(Color.FromArgb(42,start.R,start.G,start.B),.84));
-        dc.DrawEllipse(halo,null,center,124,124);
-        dc.DrawEllipse(null,new Pen(Ui.Brush("Line"),8),center,107,107);
+        dc.DrawEllipse(halo,null,center,83,83);
+        dc.DrawEllipse(null,new Pen(Ui.Brush("Line"),6),center,71,71);
         var g = new StreamGeometry();
         using (var c = g.Open())
         {
             double angle=359.99*progress;
-            c.BeginFigure(At(0,107),false,false);
-            c.ArcTo(At(angle,107),new Size(107,107),0,angle>180,SweepDirection.Clockwise,true,false);
+            c.BeginFigure(At(0,71),false,false);
+            c.ArcTo(At(angle,71),new Size(71,71),0,angle>180,SweepDirection.Clockwise,true,false);
         }
-        dc.DrawGeometry(null,new Pen(new LinearGradientBrush(start,end,20),8)
+        dc.DrawGeometry(null,new Pen(new LinearGradientBrush(start,end,20),6)
             {StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round},g);
         for(int i=0;i<60;i++)
-            dc.DrawLine(new Pen(Ui.Brush(i%5==0?"Muted":"Line"),1.2),At(6*i,94),At(6*i,i%5==0?87:91));
-        dc.DrawEllipse(Brushes.White,new Pen(new SolidColorBrush(end),3),At(359.99*progress,107),5,5);
+            dc.DrawLine(new Pen(Ui.Brush(i%5==0?"Muted":"Line"),1.0),At(6*i,62),At(6*i,i%5==0?57:60));
+        dc.DrawEllipse(Brushes.White,new Pen(new SolidColorBrush(end),2.5),At(359.99*progress,71),3.5,3.5);
     }
 }

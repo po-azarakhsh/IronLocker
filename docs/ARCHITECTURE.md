@@ -1,6 +1,6 @@
 # IronLock — Codebase Architecture & Engineering Review
 
-> **Reviewed & updated snapshot:** `1.6.0` (Desktop) / `1.4.0` (Tracking) / `1.3.0` (Shared & Service) · Target `.NET 8 (net8.0-windows, C# 12, win-x64)`
+> **Reviewed & updated snapshot:** `1.6.1` (Desktop) / `1.4.0` (Tracking) / `1.3.0` (Shared & Service) · Target `.NET 8 (net8.0-windows, C# 12, win-x64)`
 > **Test health:** `177 / 177` xUnit tests passing (`dotnet test IronLock.sln -c Release`) + WPF/Pipe `--self-test` exit `0`.
 
 ---
@@ -21,11 +21,11 @@ Its defining architectural principle is **strict privilege and data separation**
 | `src/IronLock.Shared` | `1.3.0` | 10 | ~870 | *(none)* | Pure domain models (11 presets incl. Social + Shopping), lock state machine (`Op.StartCustom` ad-hoc per-site locks, unlimited `Frozen` duration, in-place daily cap edits), domain/hosts/process/duration (`10h`/`24h`/`7d`/`30d` units)/schedule engines, JSON-RPC pipe framing (`IronLockIPC` + `IronLockIPC.User`) |
 | `src/IronLock.Tracking` | `1.4.0` | 9 | ~1,075 | `Microsoft.Data.Sqlite` `8.0.28` | Per-user SQLite activity store, stopwatch & category state, To Do checklist/archive/hourly reminders/task reports, immutable daily/period history, overlap recovery, usage aggregation |
 | `src/IronLock.Service` | `1.3.0` | 7 | ~800 | `Microsoft.Data.Sqlite`, `Hosting.WindowsServices`, `System.Management` | `LocalSystem` Windows service & `--user` non-admin worker, Named Pipe server, SQLite state repo, process/policy/hosts enforcers (with empty parent registry cleanup & hosts ACL preservation) |
-| `src/IronLock.App` | `1.6.0` | 35 | ~5,150 | `CommunityToolkit.Mvvm` `8.4.0` | WPF desktop client (Dashboard `Customize` per-site locks card + `CustomLockStore`, `Tasks` workspace, 6 Glassmorphism themes + `Custom Glass`, Drag & Drop preset ordering, Daily Cap `BudgetMeter`, In-App GitHub Updates, `InstallMode.User` support), tray host, Win32/UIA/DWM integrations, `--self-test` smoke suite |
+| `src/IronLock.App` | `1.6.1` | 35 | ~5,150 | `CommunityToolkit.Mvvm` `8.4.0` | WPF desktop client (compact zero-scroll layout, Dashboard `Customize` per-site locks card + `CustomLockStore`, `Tasks` workspace, 6 Glassmorphism themes + `Custom Glass`, Drag & Drop preset ordering, Daily Cap `BudgetMeter`, In-App GitHub Updates, `InstallMode.User` support), tray host, Win32/UIA/DWM integrations, `--self-test` smoke suite |
 | `tests/IronLock.Shared.Tests` | `1.3.0` | 14 | ~1,910 | `xunit` `2.9.3`, `Microsoft.NET.Test.Sdk` | Unit and integration tests for `Shared`, `Tracking`, `Service`, and `App` internals (`177` tests) |
 | **Total** | — | **75** | **~9,805** | — | — |
 
-> **Version strategy (`1.3.0` vs `1.6.0`):** `Directory.Build.props` pins `<Version>1.3.0</Version>` and `<Deterministic>true</Deterministic>` for `IronLock.Shared` and `IronLock.Service`; `IronLock.App` and `installer/IronLock.iss` are `1.6.0` (`IronLock.Tracking` is `1.4.0`). Inno Setup offers both **Full protection (administrator)** (installing `IronLockService` with SHA-256 `KeepService` preservation) and **This account only (no administrator)** (per-user install writing `mode.txt = user`).
+> **Version strategy (`1.3.0` vs `1.6.1`):** `Directory.Build.props` pins `<Version>1.3.0</Version>` and `<Deterministic>true</Deterministic>` for `IronLock.Shared` and `IronLock.Service`; `IronLock.App` and `installer/IronLock.iss` are `1.6.1` (`IronLock.Tracking` is `1.4.0`). Inno Setup offers both **Full protection (administrator)** (installing `IronLockService` with SHA-256 `KeepService` preservation) and **This account only (no administrator)** (per-user install writing `mode.txt = user`).
 
 ---
 

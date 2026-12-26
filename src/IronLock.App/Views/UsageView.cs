@@ -38,12 +38,12 @@ internal sealed class UsageView : StackPanel
         filter.TextChanged+=(_,_)=>placeholder.Visibility=filter.Text.Length==0?Visibility.Visible:Visibility.Hidden;
         recording.IsEnabled=clear.IsEnabled=false;
         recording.Click+=(_,_)=>{if(Report is {} current) _=Refresh(db=>db.SetEnabled(!current.Enabled));};
-        Children.Add(Pair(search.Space(r:12),Row(range.Space(r:18),status.Space(r:12),recording)).Space(b:16));
+        Children.Add(Pair(search.Space(r:10),Row(range.Space(r:14),status.Space(r:10),recording)).Space(b:11));
         error.Visibility=Visibility.Collapsed;
-        Children.Add(error.Space(b:14));
+        Children.Add(error.Space(b:10));
         Children.Add(list);
         Children.Add(Pair(Text("Browsing time is included in app time. Only app names and domains are saved locally, including accessible private tabs.",
-            12,"Dim"),clear.Space(l:14)).Space(2,14,0,0));
+            11.5,"Dim"),clear.Space(l:12)).Space(2,10,0,0));
         pulse.Tick+=async (_,_)=>{if(IsVisible)await Refresh();};
         Loaded+=async (_,_)=>{pulse.Start();await Refresh();};
         Unloaded+=(_,_)=>pulse.Stop();
@@ -128,24 +128,24 @@ internal sealed class UsageView : StackPanel
         if(preset!=null)return Logo(preset);
         string accent=index%3==0?"Accent":index%3==1?"Green":"Amber";
         var icon=Surface(Center(Text(title.Length>0?
-            System.Globalization.StringInfo.GetNextTextElement(title).ToUpperInvariant():"?",16,accent,true)),0,"Hover",10);
-        icon.Width=icon.Height=36;
+            System.Globalization.StringInfo.GetNextTextElement(title).ToUpperInvariant():"?",13.5,accent,true)),0,"Hover",8);
+        icon.Width=icon.Height=28;
         return icon;
     }
 
     private void Render()
     {
         if(Report==null)return;
-        list.Content=Columns(16,Group(true,Report.Apps),Group(false,Report.Sites));
+        list.Content=Columns(14,Group(true,Report.Apps),Group(false,Report.Sites));
     }
 
     private Border Group(bool apps,UsageRow[] source)
     {
         string color=apps?"Accent":"Green";
-        var heading=Row(Glyph(apps?"\uECAA":"\uE774",18,color).Space(r:10),H(apps?"Apps":"Websites"));
+        var heading=Row(Glyph(apps?"\uECAA":"\uE774",16,color).Space(r:8),H(apps?"Apps":"Websites"));
         var section=Stack(Pair(heading,Tag(source.Length.ToString(),color)),
-            Text(Duration(source.Sum(x=>x.Milliseconds)),27,"Ink",true).Space(t:10,b:2),
-            Text(apps?"Total foreground time":"Time on identifiable domains",13,"Dim").Space(b:15));
+            Text(Duration(source.Sum(x=>x.Milliseconds)),21,"Ink",true).Space(t:7,b:2),
+            Text(apps?"Total foreground time":"Time on identifiable domains",12,"Dim").Space(b:10));
         string query=filter.Text.Trim();
         var rows=source.Where(x=>x.Name.Contains(query,StringComparison.OrdinalIgnoreCase) ||
             Display(x).Contains(query,StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -161,19 +161,19 @@ internal sealed class UsageView : StackPanel
         foreach(var row in rows.Skip(page*PageSize).Take(PageSize))
         {
             section.Children.Add(Line());
-            var name=Text(Display(row),14,"Ink",true);
+            var name=Text(Display(row),13,"Ink",true);
             name.TextWrapping=TextWrapping.NoWrap;
             name.TextTrimming=TextTrimming.CharacterEllipsis;
             name.ToolTip=row.Name;
-            var rail=new Grid{Height=4,Background=Brush("Line")};
+            var rail=new Grid{Height=3.5,Background=Brush("Line")};
             double share=(double)row.Milliseconds/source[0].Milliseconds;
             rail.ColumnDefinitions.Add(new(){Width=new(share,GridUnitType.Star)});
             rail.ColumnDefinitions.Add(new(){Width=new(Math.Max(0,1-share),GridUnitType.Star)});
             rail.Children.Add(new Border { Background=Brush(apps?"Primary":"Green"),CornerRadius=new(2) });
             var line=new DockPanel();
-            line.Children.Add(Badge(row,row.Name[0]).Space(r:12));
-            line.Children.Add(Stack(Pair(name,Text(Duration(row.Milliseconds),13,"Dim",true).Space(l:5)),rail.Space(t:8)));
-            section.Children.Add(line.Space(t:11,b:11));
+            line.Children.Add(Badge(row,row.Name[0]).Space(r:10));
+            line.Children.Add(Stack(Pair(name,Text(Duration(row.Milliseconds),12,"Dim",true).Space(l:5)),rail.Space(t:5)));
+            section.Children.Add(line.Space(t:7,b:7));
         }
         if(maxPage>0)
         {

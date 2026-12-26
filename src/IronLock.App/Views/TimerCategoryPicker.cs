@@ -60,8 +60,8 @@ internal sealed partial class TimerView
         var container=Stack(content,categoryError);
         add.Click+=(_,_)=>Edit(false);
         rename.Click+=(_,_)=>Edit(true);
-        var panel=Surface(container,12,"Card",14);
-        panel.Padding=new(18,10,18,10);
+        var panel=Surface(container,10,"Card",12);
+        panel.Padding=new(14,8,14,8);
         return panel;
 
         void Edit(bool editing)

@@ -129,13 +129,13 @@ internal sealed partial class TimerView : StackPanel
         bool focus=kind==TimerKind.Focus;
         bool active=session is {Stop:null};
         var accent=focus?"Accent":"Green";
-        var icon=Surface(Glyph(focus?"\uE916":"\uE823",19,accent),10,focus?"Selected":"Hover",12);
-        var heading=Pair(Row(icon.Space(r:12),H(kind.ToString())),
+        var icon=Surface(Glyph(focus?"\uE916":"\uE823",16,accent),7,focus?"Selected":"Hover",10);
+        var heading=Pair(Row(icon.Space(r:9),H(kind.ToString())),
             Tag(active?"●  Running":session==null?"Ready":"Stopped",active?accent:"Dim"));
-        var time=Center(Digits(active?session:null,42,active?accent:"Ink",true)).Space(t:4);
+        var time=Center(Digits(active?session:null,33,active?accent:"Ink",true)).Space(t:2);
         time.Name=kind+"Clock";
         var note=Center(Text(session==null?(focus?"Start when you begin working":"Starts when you stop Focus"):
-            active?CategoryName(session.CategoryId)+" since "+TimeOf(session.Start.Local):"Last session ended at "+TimeOf(session.Stop!.Value),13,"Dim")).Space(b:10);
+            active?CategoryName(session.CategoryId)+" since "+TimeOf(session.Start.Local):"Last session ended at "+TimeOf(session.Stop!.Value),12,"Dim")).Space(b:7);
         note.TextWrapping=TextWrapping.NoWrap;
         note.TextTrimming=TextTrimming.CharacterEllipsis;
         note.ToolTip=note.Text;
@@ -144,25 +144,25 @@ internal sealed partial class TimerView : StackPanel
         var button=Btn((active?"Stop ":"Start ")+(focus?"focus":"break"),()=>_=Load(0,action),
             focus,active?"\uE71A":"\uE768");
         button.Name=action.ToString();
-        button.Height=44;
+        button.Height=35;
         if(!focus)
         {
             button.Background=Brush("#202BC995");
             button.BorderBrush=Brush("#5049DCAE");
         }
         actions.Add(button);
-        var today=Digits(null,17,accent);
+        var today=Digits(null,14.5,accent);
         today.Name=kind+"Today";
-        var all=Digits(null,17,"Ink");
+        var all=Digits(null,14.5,"Ink");
         all.Name=kind+"AllTime";
         totals[kind]=(today,all);
-        var summary=Columns(12,
-            Center(Stack(Center(Text("Today",12,"Dim")),today.Space(t:2))),
-            Center(Stack(Center(Text("All time",12,"Dim")),all.Space(t:2))));
+        var summary=Columns(10,
+            Center(Stack(Center(Text("Today",11,"Dim")),today.Space(t:1))),
+            Center(Stack(Center(Text("All time",11,"Dim")),all.Space(t:1))));
         var divider=new Border { Width=1,Background=Brush("Line"),HorizontalAlignment=HorizontalAlignment.Center };
         Grid.SetColumn(divider,1);
         summary.Children.Add(divider);
-        var card=Surface(Stack(heading,time,note,button,summary.Space(t:10)),15);
+        var card=Surface(Stack(heading,time,note,button,summary.Space(t:8)),12);
         if(active) card.BorderBrush=Brush(focus?"#A38E89FF":"#9951D8B4");
         return card;
     }
@@ -186,14 +186,14 @@ internal sealed partial class TimerView : StackPanel
         running.Clear();
         totals.Clear();
         lastDay=default;
-        Children.Add(todo.Space(b:14));
+        Children.Add(todo.Space(b:10));
         categoryPanel=BuildPicker(report);
-        Children.Add(categoryPanel.Space(b:10));
-        Children.Add(Columns(18,Card(TimerKind.Focus,report.Focus),Card(TimerKind.Break,report.Break)));
+        Children.Add(categoryPanel.Space(b:8));
+        Children.Add(Columns(14,Card(TimerKind.Focus,report.Focus),Card(TimerKind.Break,report.Break)));
         reminder??=new(tracker,report.Reminder);
-        Children.Add(reminder.Space(t:10));
-        Children.Add(history.TodayPanel.Space(t:8,b:10));
-        Children.Add(history.Panel.Space(b:16));
+        Children.Add(reminder.Space(t:8));
+        Children.Add(history.TodayPanel.Space(t:8,b:8));
+        Children.Add(history.Panel.Space(b:12));
         var back=Btn("Newer",()=>_=Load(page-1));
         var next=Btn("Older",()=>_=Load(page+1));
         back.IsEnabled=page>0;

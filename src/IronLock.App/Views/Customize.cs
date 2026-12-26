@@ -49,7 +49,7 @@ public partial class MainWindow
 
         var topRow = new Grid();
         topRow.ColumnDefinitions.Add(new() { Width = new(1.65, GridUnitType.Star) });
-        topRow.ColumnDefinitions.Add(new() { Width = new(10) });
+        topRow.ColumnDefinitions.Add(new() { Width = new(8) });
         topRow.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         var sitesField = Hint(sitesBox, "Website(s), e.g. x.com or site1.com, site2.com");
         var labelField = Hint(labelBox, "Label (optional)");
@@ -65,7 +65,7 @@ public partial class MainWindow
             if (tierBox.SelectedIndex is >= 0 and <= 2) customTier = (Tier)tierBox.SelectedIndex;
         };
 
-        var durBox = new DurationInput(customDuration, "Custom lock duration") { FontSize = 14 };
+        var durBox = new DurationInput(customDuration, "Custom lock duration") { FontSize = 13 };
         durBox.Name = "CustomizeDuration";
         var addBtn = Btn("+ Add", () => AddCustomRule());
         addBtn.Name = "CustomizeAdd";
@@ -73,12 +73,12 @@ public partial class MainWindow
         lockNowBtn.Name = "CustomizeLockNow";
 
         var controlRow = new Grid();
-        controlRow.ColumnDefinitions.Add(new() { Width = new(136) });
-        controlRow.ColumnDefinitions.Add(new() { Width = new(10) });
-        controlRow.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
-        controlRow.ColumnDefinitions.Add(new() { Width = new(10) });
-        controlRow.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        controlRow.ColumnDefinitions.Add(new() { Width = new(118) });
         controlRow.ColumnDefinitions.Add(new() { Width = new(8) });
+        controlRow.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        controlRow.ColumnDefinitions.Add(new() { Width = new(8) });
+        controlRow.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        controlRow.ColumnDefinitions.Add(new() { Width = new(6) });
         controlRow.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         Grid.SetColumn(tierBox, 0);
         Grid.SetColumn(durBox, 2);
@@ -89,7 +89,7 @@ public partial class MainWindow
         controlRow.Children.Add(addBtn);
         controlRow.Children.Add(lockNowBtn);
 
-        var hint = Text("", 12, "Dim");
+        var hint = Text("", 11.5, "Dim");
         hint.Name = "CustomizeDurationHint";
         hint.VerticalAlignment = VerticalAlignment.Center;
         var chips = Wrap();
@@ -100,10 +100,10 @@ public partial class MainWindow
         })
         {
             var chip = Btn(text, () => durBox.Text = text);
-            chip.Padding = new(10, 5, 10, 5);
-            chip.FontSize = 12;
+            chip.Padding = new(8, 3, 8, 3);
+            chip.FontSize = 11.5;
             chipButtons[value] = chip;
-            chips.Children.Add(chip.Space(r: 6));
+            chips.Children.Add(chip.Space(r: 5));
         }
 
         void SyncDuration()
@@ -139,14 +139,14 @@ public partial class MainWindow
         durBox.KeyDown += OnDraftEnter;
 
         var composer = Surface(Stack(
-            topRow.Space(b: 10),
-            controlRow.Space(b: 10),
-            Pair(chips, hint)), 14, "Input", 12);
+            topRow.Space(b: 5),
+            controlRow.Space(b: 5),
+            Pair(chips, hint)), 8, "Input", 10);
 
         var list = Stack();
         if (customRules.Count == 0 && activeCustom.Length == 0)
         {
-            list.Children.Add(Text("No custom site locks yet. Add rules such as x.com (Heavy · 24h) or another site (Frozen · 30d).", 13, "Dim").Space(t: 12));
+            list.Children.Add(Text("No custom site locks yet. Add rules such as x.com (Heavy · 24h) or another site (Frozen · 30d).", 11.5, "Dim").Space(t: 5));
         }
         else
         {
@@ -166,10 +166,10 @@ public partial class MainWindow
         }
 
         return Surface(Stack(
-            Pair(Row(H("Customize").Space(r: 10), badge), lockAll).Space(b: 6),
-            Text("Lock individual websites or groups with their own lock strength and duration. Frozen has no time limit.", 13, "Dim").Space(b: 14),
+            Pair(Row(H("Customize").Space(r: 8), badge), lockAll).Space(b: 2),
+            Text("Lock individual websites or groups with their own lock strength and duration. Frozen has no time limit.", 11.5, "Dim").Space(b: 7),
             composer,
-            list));
+            list), 13);
     }
 
     private FrameworkElement CustomRuleRow(CustomSiteRule rule, LockSession? live, int index)
@@ -177,10 +177,10 @@ public partial class MainWindow
         var tier = live?.Tier ?? rule.Tier;
         var sites = live?.Profile.Sites ?? rule.Sites;
         string name = live?.Profile.Name ?? rule.Name;
-        var header = Row(Text(name, 14, "Ink", true).Space(r: 10), Tag(tier.ToString(), TierColor(tier)).Space(r: 10));
+        var header = Row(Text(name, 13, "Ink", true).Space(r: 8), Tag(tier.ToString(), TierColor(tier)).Space(r: 8));
         if (live != null)
         {
-            var clock = Text(Countdown(live.Remaining), 14, tier == Tier.Frozen ? "Red" : "Amber", true);
+            var clock = Text(Countdown(live.Remaining), 13, tier == Tier.Frozen ? "Red" : "Amber", true);
             clock.FontFamily = new FontFamily("Cascadia Mono, Consolas");
             clock.VerticalAlignment = VerticalAlignment.Center;
             times[live.Id] = clock;
@@ -188,7 +188,7 @@ public partial class MainWindow
         }
         else
         {
-            var durText = Text(rule.Duration, 13, "Dim", true);
+            var durText = Text(rule.Duration, 12, "Dim", true);
             durText.VerticalAlignment = VerticalAlignment.Center;
             header.Children.Add(durText);
         }
@@ -198,7 +198,7 @@ public partial class MainWindow
         if (showSites)
         {
             string joined = string.Join("  ·  ", sites);
-            var sub = Text(joined, 12, "Dim").Space(t: 4);
+            var sub = Text(joined, 11.5, "Dim").Space(t: 2);
             sub.TextTrimming = TextTrimming.CharacterEllipsis;
             sub.TextWrapping = TextWrapping.NoWrap;
             sub.ToolTip = string.Join(Environment.NewLine, sites);
@@ -209,27 +209,27 @@ public partial class MainWindow
         actions.VerticalAlignment = VerticalAlignment.Center;
         if (live != null)
         {
-            actions.Children.Add(Tag("Locked", tier == Tier.Frozen ? "Red" : "Amber").Space(r: 10));
+            actions.Children.Add(Tag("Locked", tier == Tier.Frozen ? "Red" : "Amber").Space(r: 8));
             var manage = Btn("Manage", () => Manage(live));
             manage.Name = "ManageCustomRule" + index;
-            manage.Padding = new(12, 6, 12, 6);
+            manage.Padding = new(10, 4, 10, 4);
             actions.Children.Add(manage);
         }
         else
         {
             var lockBtn = Btn("Lock", () => _ = EngageCustomRule(rule), true);
             lockBtn.Name = "LockCustomRule" + index;
-            lockBtn.Padding = new(12, 6, 12, 6);
+            lockBtn.Padding = new(10, 4, 10, 4);
             var editBtn = Link("Edit", () => EditCustomRule(rule));
             editBtn.Name = "EditCustomRule" + index;
             var removeBtn = Link("Remove", () => RemoveCustomRule(rule));
             removeBtn.Name = "RemoveCustomRule" + index;
-            actions.Children.Add(lockBtn.Space(r: 8));
-            actions.Children.Add(editBtn.Space(r: 4));
+            actions.Children.Add(lockBtn.Space(r: 6));
+            actions.Children.Add(editBtn.Space(r: 3));
             actions.Children.Add(removeBtn);
         }
 
-        return Stack(Line().Space(t: 10, b: 10), Pair(left, actions.Space(l: 12)));
+        return Stack(Line().Space(t: 7, b: 7), Pair(left, actions.Space(l: 10)));
     }
 
     private CustomSiteRule? TryBuildDraft()

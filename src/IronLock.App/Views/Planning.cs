@@ -58,25 +58,25 @@ public partial class MainWindow
     {
         var profile=Profile(budget.ProfileId);
         int left=Math.Max(0,budget.Minutes*60-budget.Used);
-        times[budget.Id]=Text(CapLeft(left),22,"Ink",true);
+        times[budget.Id]=Text(CapLeft(left),18,"Ink",true);
         budgetMeters[budget.Id]=new BudgetMeter();
         budgetMeters[budget.Id].Update(budget.Used,budget.Minutes);
-        budgetUsed[budget.Id]=Text(CapUsed(budget.Used,budget.Minutes),13,"Dim");
+        budgetUsed[budget.Id]=Text(CapUsed(budget.Used,budget.Minutes),12,"Dim");
         var amount=Field(budget.Minutes.ToString(),4);
         amount.Name="DailyCapMinutes";
-        var chips=Wrap(new[]{15,30,45,60,90}.Select(m=>Btn(m+" min",()=>_=SetCap(profile,m),budget.Minutes==m).Space(r:6,b:8)).ToArray());
+        var chips=Wrap(new[]{15,30,45,60,90}.Select(m=>Btn(m+" min",()=>_=SetCap(profile,m),budget.Minutes==m).Space(r:6,b:6)).ToArray());
         return Stack(
-            Pair(Stack(Text(profile.Name,14,"Ink",true),Text(budget.Minutes+" minutes daily",13,"Dim").Space(t:3)),
+            Pair(Stack(Text(profile.Name,13,"Ink",true),Text(budget.Minutes+" minutes daily",12,"Dim").Space(t:2)),
                 Link("Remove",()=>{
                     if(Confirm("Remove daily cap?",profile.Name+" will no longer lock at a daily limit.","Remove"))
                         _=Send(new(Op.RemoveBudget,budget.Id));
                 })),
-            times[budget.Id].Space(t:12,b:8),
-            budgetMeters[budget.Id].Space(b:8),
-            budgetUsed[budget.Id].Space(b:14),
-            Text("Change daily limit",13,"Dim",true).Space(b:8),
+            times[budget.Id].Space(t:8,b:6),
+            budgetMeters[budget.Id].Space(b:6),
+            budgetUsed[budget.Id].Space(b:10),
+            Text("Change daily limit",12,"Dim",true).Space(b:6),
             chips,
-            Pair(Hint(amount,"Minutes").Space(r:10),Btn("Change cap",()=>{
+            Pair(Hint(amount,"Minutes").Space(r:8),Btn("Change cap",()=>{
                 if(int.TryParse(LockDuration.NormalizeDigits(amount.Text),out int n)) _=SetCap(profile,n);
                 else Toast("Enter a number of minutes.");
             })));
@@ -86,82 +86,82 @@ public partial class MainWindow
     {
         HeaderAction.Content=ProfilePicker();
         var heading=Pair(H("Weekly focus hours"),Btn("+ Add schedule",()=>AddSchedule(),true));
-        var week=Stack(heading.Space(b:8),
-            Text("Click a day to add hours or click a block to edit it.",13,"Dim").Space(b:14));
+        var week=Stack(heading.Space(b:4),
+            Text("Click a day to add hours or click a block to edit it.",12,"Dim").Space(b:10));
         var cells=Enumerable.Range(0,7).Select(d=>{
             var today=(int)DateTime.Today.DayOfWeek==d;
-            var column=Stack(Center(Text(Day(d),13,today?"Accent":"Dim",true)).Space(b:9));
+            var column=Stack(Center(Text(Day(d),12,today?"Accent":"Dim",true)).Space(b:6));
             var rules=state.Schedules.Where(r=>(r.Days & (1<<d))!=0).OrderBy(r=>r.Start).ToArray();
             foreach(var rule in rules)
             {
-                var block=Surface(Center(Stack(Text(FormatMinute(rule.Start),13,"Accent",true),
-                    Text(FormatMinute(rule.End),13,"Dim"))),7,"Selected",9).Space(b:6);
+                var block=Surface(Center(Stack(Text(FormatMinute(rule.Start),12,"Accent",true),
+                    Text(FormatMinute(rule.End),11.5,"Dim"))),5,"Selected",8).Space(b:4);
                 block.ToolTip="Edit "+Profile(rule.ProfileId).Name;
                 column.Children.Add(Tap(block,()=>StartDialog(Profile(rule.ProfileId),rule)));
             }
-            if(rules.Length==0) column.Children.Add(Center(Text("–",16,"Muted")));
-            var cell=Surface(column,9,"Input",11);
+            if(rules.Length==0) column.Children.Add(Center(Text("–",14,"Muted")));
+            var cell=Surface(column,7,"Input",10);
             if (today) cell.BorderBrush=Brush("Accent");
             cell.ToolTip="Add hours on "+Day(d);
             return Tap(cell,()=>AddSchedule(d));
         }).ToArray();
-        week.Children.Add(Columns(6,cells).Space(b:15));
+        week.Children.Add(Columns(6,cells).Space(b:10));
         foreach(var r in state.Schedules)
         {
             week.Children.Add(Line());
             string days=string.Join(", ",Enumerable.Range(0,7).Where(i=>(r.Days & (1<<i))!=0).Select(Day));
-            week.Children.Add(Pair(Stack(Text(Profile(r.ProfileId).Name+" · "+r.Options.Tier,14,"Ink",true),
-                Text($"{days}   {FormatMinute(r.Start)} – {FormatMinute(r.End)}",13,"Dim").Space(t:4)),
-                Row(Link("Edit",()=>StartDialog(Profile(r.ProfileId),r)),Link("Remove",()=>_=Send(new(Op.RemoveSchedule,r.Id))))).Space(t:11,b:11));
+            week.Children.Add(Pair(Stack(Text(Profile(r.ProfileId).Name+" · "+r.Options.Tier,13,"Ink",true),
+                Text($"{days}   {FormatMinute(r.Start)} – {FormatMinute(r.End)}",12,"Dim").Space(t:2)),
+                Row(Link("Edit",()=>StartDialog(Profile(r.ProfileId),r)),Link("Remove",()=>_=Send(new(Op.RemoveSchedule,r.Id))))).Space(t:8,b:8));
         }
-        if (state.Schedules.Count==0)week.Children.Add(Text("Choose a profile above, then click a day or add its first recurring time block.",13,"Dim"));
+        if (state.Schedules.Count==0)week.Children.Add(Text("Choose a profile above, then click a day or add its first recurring time block.",12,"Dim"));
         var selectedCap=state.Budgets.Find(b=>b.ProfileId==Selected.Id);
         var amount=Field("",4);
         amount.Name="DailyCapMinutes";
-        var budgets=Stack(H("Daily usage limits"),Text("Time in the foreground counts while IronLock is in the tray. At the limit, the profile locks until midnight.",13,"Dim").Space(t:7,b:15));
+        var budgets=Stack(H("Daily usage limits"),Text("Time in the foreground counts while IronLock is in the tray. At the limit, the profile locks until midnight.",12,"Dim").Space(t:4,b:10));
         if (selectedCap!=null)
             budgets.Children.Add(CapCard(selectedCap));
         else
         {
             budgets.Children.Add(Label(Selected.Name+"  ·  Minutes per day"));
-            budgets.Children.Add(Wrap(new[]{15,30,45,60,90}.Select(m=>Btn(m+" min",()=>_=SetCap(Selected,m)).Space(r:6,b:8)).ToArray()));
-            budgets.Children.Add(Pair(Hint(amount,"Minutes").Space(r:10),Btn("Add daily cap",()=>{
+            budgets.Children.Add(Wrap(new[]{15,30,45,60,90}.Select(m=>Btn(m+" min",()=>_=SetCap(Selected,m)).Space(r:6,b:6)).ToArray()));
+            budgets.Children.Add(Pair(Hint(amount,"Minutes").Space(r:8),Btn("Add daily cap",()=>{
                 if(int.TryParse(LockDuration.NormalizeDigits(amount.Text),out int n)) _=SetCap(Selected,n);
                 else Toast("Enter a number of minutes.");
-            },true)).Space(b:8));
+            },true)).Space(b:4));
         }
         var others=state.Budgets.Where(b=>b.ProfileId!=Selected.Id).ToArray();
         if (others.Length>0)
         {
-            budgets.Children.Add(Text("Other profiles",13,"Dim",true).Space(t:12,b:8));
-            foreach(var b in others) budgets.Children.Add(Surface(CapCard(b),14,"Input",12).Space(b:10));
+            budgets.Children.Add(Text("Other profiles",12,"Dim",true).Space(t:10,b:6));
+            foreach(var b in others) budgets.Children.Add(Surface(CapCard(b),11,"Input",10).Space(b:8));
         }
-        return Stack(Surface(week),Surface(budgets).Space(t:18));
+        return Stack(Surface(week),Surface(budgets).Space(t:12));
     }
 
     private FrameworkElement Analytics()
     {
-        var time=Text("",22,"Ink",true);
-        var attempts=Text("",22,"Ink",true);
-        var streak=Text("",22,"Ink",true);
-        var values=Columns(12,Metric("\uE916","Lock time",time,"Accent"),
+        var time=Text("",18,"Ink",true);
+        var attempts=Text("",18,"Ink",true);
+        var streak=Text("",18,"Ink",true);
+        var values=Columns(10,Metric("\uE916","Lock time",time,"Accent"),
             Metric("\uEA18","Blocked attempts",attempts,"Green"),
             Metric("\uE945","Current streak",streak,"Amber"));
-        var rate=Text("—",14,"Amber",true);
+        var rate=Text("—",13,"Amber",true);
         rate.Name="AnalyticsRate";
-        var badge=Row(Tag("Lock time").Space(r:8),Tag("Attempts","Green").Space(r:12),
-            Text("7-day productivity",13,"Dim"),rate.Space(l:6));
-        var chart=Stack(Pair(H("Last seven days"),badge).Space(b:18));
+        var badge=Row(Tag("Lock time").Space(r:6),Tag("Attempts","Green").Space(r:10),
+            Text("7-day productivity",12,"Dim"),rate.Space(l:5));
+        var chart=Stack(Pair(H("Last seven days"),badge).Space(b:12));
         static Rectangle Bar(string color)=>new()
         {
-            Width=15,RadiusX=4,RadiusY=4,Fill=Brush(color),VerticalAlignment=VerticalAlignment.Bottom
+            Width=13,RadiusX=3.5,RadiusY=3.5,Fill=Brush(color),VerticalAlignment=VerticalAlignment.Bottom
         };
         var columns=Enumerable.Range(0,7).Select(_=>new
         {
-            Detail=Text("",12,"Dim"),Locked=Bar("Primary"),Attempts=Bar("Green"),
-            Day=Text("",13,"Dim",true),Rate=Text("—",13,"Amber",true)
+            Detail=Text("",11,"Dim"),Locked=Bar("Primary"),Attempts=Bar("Green"),
+            Day=Text("",12,"Dim",true),Rate=Text("—",12,"Amber",true)
         }).ToArray();
-        var plot=new Grid { Height=120 };
+        var plot=new Grid { Height=96 };
         var groups=columns.Select(c=>{
             var group=new Grid { Background=Brushes.Transparent };
             group.Children.Add(Center(Row(c.Locked.Space(r:5),c.Attempts)));
@@ -224,10 +224,10 @@ public partial class MainWindow
         chart.Unloaded+=(_,_)=>pulse.Stop();
         Update();
         var history=Stack(H("Session history"),passes);
-        if (state.History.Count==0) history.Children.Add(Text("Completed locks and allowance notes will appear here.",14,"Dim"));
+        if (state.History.Count==0) history.Children.Add(Text("Completed locks and allowance notes will appear here.",13,"Dim"));
         foreach(var log in state.History)
-            history.Children.Add(Stack(Line(),Pair(Text(log.Description),Text(log.When.ToString("MMM d   HH:mm",System.Globalization.CultureInfo.InvariantCulture),12,"Dim").Space(l:15)).Space(t:11,b:11)));
-        return Stack(values.Space(b:16),Surface(chart).Space(b:16),topics,Surface(history));
+            history.Children.Add(Stack(Line(),Pair(Text(log.Description,12.5),Text(log.When.ToString("MMM d   HH:mm",System.Globalization.CultureInfo.InvariantCulture),11.5,"Dim").Space(l:12)).Space(t:7,b:7)));
+        return Stack(values.Space(b:12),Surface(chart).Space(b:12),topics,Surface(history));
     }
 
     private FrameworkElement Settings()
@@ -314,27 +314,27 @@ public partial class MainWindow
             if (pendingUpdate?.Newer==true) await InstallUpdate(updateText,update);
             else await CheckForUpdates(updateText,update);
         };
-        return Stack(Surface(Stack(H("Appearance").Space(b: 8),
-            Text("All themes keep the translucent Glassmorphism surfaces and glow.", 13, "Dim").Space(b: 14),
-            Columns(8, themes["dark"], themes["light"], themes["ocean"]).Space(b: 8),
-            Columns(8, themes["classic"], themes["classic-light"], themes["custom"]),
+        return Stack(Surface(Stack(H("Appearance").Space(b: 5),
+            Text("All themes keep the translucent Glassmorphism surfaces and glow.", 12, "Dim").Space(b: 10),
+            Columns(7, themes["dark"], themes["light"], themes["ocean"]).Space(b: 7),
+            Columns(7, themes["classic"], themes["classic-light"], themes["custom"]),
             custom)),
-            Surface(Stack(H("Updates").Space(b:10),
+            Surface(Stack(H("Updates").Space(b:6),
                 Text(client.UserMode
                     ?"Updates download from GitHub (po-azarakhsh/IronLocker) only after you click. The installer SHA-256 hash is verified before Setup starts. This-account installs do not need administrator approval."
-                    :"Updates download from GitHub (po-azarakhsh/IronLocker) only after you click. The installer SHA-256 hash is verified before Setup starts. Windows still asks for administrator approval.",14,"Dim").Space(b:12),
-                updateText.Space(b:12),update)).Space(t:17),
-            Surface(Stack(H("Protection").Space(b:13),Text(client.Local?
+                    :"Updates download from GitHub (po-azarakhsh/IronLocker) only after you click. The installer SHA-256 hash is verified before Setup starts. Windows still asks for administrator approval.",12.5,"Dim").Space(b:8),
+                updateText.Space(b:8),update)).Space(t:11),
+            Surface(Stack(H("Protection").Space(b:8),Text(client.Local?
             "Simulation runs in memory. Closing the tray clears it. Apps, tabs, policies and hosts stay untouched.":
             client.UserMode?
             "This-account install closes matching apps and blocked browser tabs while IronLock is running. It does not change the hosts file or machine browser policies.":
             "The Windows service manages timers, browser policies, hosts entries and matching apps. Website changes can affect every user on this PC.",
-            14,"Dim"),Text("Keep the tray running for tab checks and daily usage tracking. Browser support and policy refresh times vary. Save work before starting a lock.",14,"Dim").Space(t:12),
+            12.5,"Dim"),Text("Keep the tray running for tab checks and daily usage tracking. Browser support and policy refresh times vary. Save work before starting a lock.",12.5,"Dim").Space(t:7),
             Text(client.UserMode
                 ?"Closing the tray ends this-account protection. Heavy locks can only be extended or tightened. Frozen locks cannot be cancelled and have no passes."
-                :"Heavy locks can only be extended or tightened. Frozen locks cannot be cancelled and have no passes. An administrator can uninstall IronLock to restore access.",14,"Dim").Space(t:12))).Space(t:17),
-            Surface(Stack(H("Local data").Space(b:10),Text("Tasks, timer logs and daily totals by application and website stay in your Windows account. Usage stores domains only. You can pause recording or clear totals from Usage. The lock service receives only matching profile IDs for daily limits.",14,"Dim"),
-                Text($"IronLock   ·   Windows x64   ·   {typeof(App).Assembly.GetName().Version?.ToString(3)}",13,"Accent",true).Space(t:18))).Space(t:17));
+                :"Heavy locks can only be extended or tightened. Frozen locks cannot be cancelled and have no passes. An administrator can uninstall IronLock to restore access.",12.5,"Dim").Space(t:7))).Space(t:11),
+            Surface(Stack(H("Local data").Space(b:6),Text("Tasks, timer logs and daily totals by application and website stay in your Windows account. Usage stores domains only. You can pause recording or clear totals from Usage. The lock service receives only matching profile IDs for daily limits.",12.5,"Dim"),
+                Text($"IronLock   ·   Windows x64   ·   {typeof(App).Assembly.GetName().Version?.ToString(3)}",12,"Accent",true).Space(t:10))).Space(t:11));
     }
 }
 

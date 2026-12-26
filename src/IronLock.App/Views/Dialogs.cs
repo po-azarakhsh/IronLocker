@@ -17,15 +17,15 @@ public partial class MainWindow
         toast.Show();
     }
 
-    private Window Dialog(string title,FrameworkElement content,double width=500)
+    private Window Dialog(string title,FrameworkElement content,double width=460)
     {
         var w=new Window
         {
             Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,Title="IronLock",
-            Width=width,MaxHeight=Math.Min(820,SystemParameters.WorkArea.Height-36),
+            Width=width,MaxHeight=Math.Min(780,SystemParameters.WorkArea.Height-36),
             SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,
             Content=new ScrollViewer {VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=Stack(
-                Text(title,23,"Ink",true).Space(b:18),content).Space(24,22,24,24)}
+                Text(title,19,"Ink",true).Space(b:12),content).Space(18,16,18,18)}
         };
         DwmGlassHelper.Attach(w);
         w.PreviewKeyDown+=(_,e)=>{ if(e.Key==Key.Escape) w.Close(); };
@@ -59,7 +59,7 @@ public partial class MainWindow
         bool weekly=schedule!=null;
         var existing=schedule?.Options??new LockOptions();
         var pass=existing.Pass??new();
-        var content=Stack(Text(p.Name,16,"Accent",true).Space(b:12));
+        var content=Stack(Text(p.Name,14.5,"Accent",true).Space(b:8));
         var duration=new DurationInput(durationText,"Lock duration");
         var until=Toggle("Until",false);
         var end=Field(DateTime.Now.AddHours(1).ToString("HH:mm"),5);
@@ -140,7 +140,7 @@ public partial class MainWindow
             "Save work first. Matching apps can close without saving. Website policies apply to this computer.",13,"Amber").Space(t:16));
         content.Children.Add(error.Space(t:6));
         content.Children.Add(ok.Space(t:7));
-        var w=Dialog(weekly?"Weekly focus hours":"Start a focus lock",content,520);
+        var w=Dialog(weekly?"Weekly focus hours":"Start a focus lock",content,480);
         ok.Click+=async (_,_)=>{
             try
             {
@@ -191,7 +191,7 @@ public partial class MainWindow
     {
         var extra=new DurationInput("60","Time to add");
         extra.Name="ExtendDuration";
-        var hint=Text("",12);
+        var hint=Text("",11.5);
         var extend=Btn("Extend");
         extra.ValidateAndPreview(extend,hint,"Minutes, h:mm:ss, or 10h / 7d");
         extend.Click+=async (_,_)=>{
@@ -205,7 +205,7 @@ public partial class MainWindow
             }
             finally { extend.IsEnabled=extra.IsEnabled=true; }
         };
-        return Pair(Columns(8,Stack(Text("Add time",14,"Ink",true),hint.Space(t:2)),extra).Space(r:8),extend);
+        return Pair(Columns(8,Stack(Text("Add time",13,"Ink",true),hint.Space(t:1)),extra).Space(r:8),extend);
     }
 
     private void Manage(LockSession s)

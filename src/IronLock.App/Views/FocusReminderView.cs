@@ -28,8 +28,9 @@ internal sealed class FocusReminderView : Border
         AutomationProperties.SetName(minutes,"Minutes between Focus reminders");
         minutes.Text = settings.Minutes.ToString(CultureInfo.InvariantCulture);
         minutes.TextAlignment = TextAlignment.Center;
-        minutes.Height = 32;
-        minutes.Width = 86;
+        minutes.Height = 28;
+        minutes.Width = 74;
+        minutes.FontSize = 12.5;
         minutes.FontWeight = FontWeights.SemiBold;
         minutes.GotKeyboardFocus += (_,_) => minutes.SelectAll();
         minutes.TextChanged += (_,_) => { failed=false; Refresh(); };
@@ -39,18 +40,18 @@ internal sealed class FocusReminderView : Border
         };
         save = Btn("Save",()=>_=Save(),true);
         save.Name = "SaveFocusReminder";
-        save.Padding = new(13,6,13,6);
+        save.Padding = new(11,4,11,4);
         enabled.Click += (_,_) => _=Save();
         status.Name = "FocusReminderStatus";
         status.VerticalAlignment = VerticalAlignment.Center;
-        var editor = Row(enabled.Space(r:22),Text("Every",13,"Dim").Space(r:8),minutes,
-            Text("min",13,"Dim").Space(l:8,r:14),save);
+        var editor = Row(enabled.Space(r:16),Text("Every",12,"Dim").Space(r:6),minutes,
+            Text("min",12,"Dim").Space(l:6,r:10),save);
         Child = Pair(editor,status);
         Background=Brush("Card");
         BorderBrush=Brush("Rim");
         BorderThickness=new(1);
-        Padding=new(18,9,18,9);
-        CornerRadius=new(14);
+        Padding=new(14,7,14,7);
+        CornerRadius=new(12);
         Refresh();
     }
 

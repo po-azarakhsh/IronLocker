@@ -40,7 +40,7 @@ public partial class MainWindow
             actions.Children.Add(Btn("Save profile",()=>_=Send(new(Op.SaveProfile,Profile:draft??p),
                 ()=>{current=p.Id; draft=null; Toast("Profile saved");}),true));
         }
-        body.Children.Add(Pair(input.Space(r:14),actions).Space(b:17));
+        body.Children.Add(Pair(input.Space(r:12),actions).Space(b:12));
         var presets=Wrap();
         var order=PresetOrder.Load();
         int visible=morePresets?order.Length:Math.Min(5,order.Length);
@@ -52,21 +52,21 @@ public partial class MainWindow
                 var changed=await PresetChange(draft??p,x,!on);
                 if(s!=null) await Send(new(Op.Add,s.Id,new() { Sites=x.Sites,Apps=changed.Apps.Where(a=>x.Apps.Any(z=>z.Key==a.Key)).ToArray() }));
                 else {draft=changed;Draw();}
-            }).Space(r:6,b:8);
-            chip.Content=Row(Logo(x.Name).Space(r:8),Text((on?"✓  ":"+  ")+x.Name,13,on?"Accent":"Ink",true));
-            chip.Padding=new(8,6,12,6);
+            }).Space(r:6,b:6);
+            chip.Content=Row(Logo(x.Name).Space(r:7),Text((on?"✓  ":"+  ")+x.Name,12.5,on?"Accent":"Ink",true));
+            chip.Padding=new(7,4,10,4);
             if(on) {chip.Background=Brush("Selected");chip.BorderBrush=Brush("Accent");chip.Foreground=Brush("Accent");}
             chip.IsEnabled=!locked||!on;
             presets.Children.Add(chip);
         }
         body.Children.Add(presets.Space(b:4));
         if (order.Length>5)
-            body.Children.Add(Btn(morePresets?"Hide extra presets":$"More presets ({order.Length-5})",()=>{ morePresets=!morePresets; Draw(); }).Space(b:10));
+            body.Children.Add(Btn(morePresets?"Hide extra presets":$"More presets ({order.Length-5})",()=>{ morePresets=!morePresets; Draw(); }).Space(b:8));
         string[] labels=[$"Desktop apps  ·  {p.Apps.Length}",$"Websites & URLs  ·  {p.Sites.Length}",$"Exceptions  ·  {p.Exceptions.Length}"];
         body.Children.Add(Columns(8,labels.Select((label,i)=>{
             var b=Btn(label,()=>{section=i;Draw();},i==section);
             return b;
-        }).ToArray()).Space(b:15));
+        }).ToArray()).Space(b:10));
         var panel=Stack();
         if (section==0)
         {
@@ -144,8 +144,8 @@ public partial class MainWindow
 
     private static FrameworkElement RuleRow(FrameworkElement line,bool locked,Action remove)
     {
-        var control=locked?(FrameworkElement)Glyph("\uE72E",15,"Amber"):Link("Remove",remove);
-        return Stack(Line(),Pair(line,control.Space(l:16)).Space(t:11,b:11));
+        var control=locked?(FrameworkElement)Glyph("\uE72E",14,"Amber"):Link("Remove",remove);
+        return Stack(Line(),Pair(line,control.Space(l:14)).Space(t:7,b:7));
     }
 
     private async Task AddApp(string path)

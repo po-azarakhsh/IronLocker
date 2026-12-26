@@ -73,9 +73,9 @@ internal sealed class TodoListView : Border
         AutomationProperties.SetName(reminderMinutes, "Minutes between pending task reminders");
         reminderMinutes.Text = "60";
         reminderMinutes.TextAlignment = TextAlignment.Center;
-        reminderMinutes.Height = 30;
-        reminderMinutes.Width = 70;
-        reminderMinutes.FontSize = 13;
+        reminderMinutes.Height = 27;
+        reminderMinutes.Width = 62;
+        reminderMinutes.FontSize = 12;
         reminderMinutes.FontWeight = FontWeights.SemiBold;
         reminderMinutes.GotKeyboardFocus += (_, _) => reminderMinutes.SelectAll();
         reminderMinutes.TextChanged += (_, _) => { reminderFailed = false; UpdateReminderBar(); };
@@ -103,24 +103,24 @@ internal sealed class TodoListView : Border
             Background = Brush("Input"),
             BorderBrush = Brush("Line"),
             BorderThickness = new(1),
-            CornerRadius = new(11),
-            Padding = new(14, 7, 14, 7),
+            CornerRadius = new(9),
+            Padding = new(11, 5, 11, 5),
             Child = Pair(reminderEditor, reminderStatus)
         };
 
         errorText.Visibility = Visibility.Collapsed;
-        body.Content = Text("Loading tasks…", 13, "Dim").Space(t: 8, b: 4);
+        body.Content = Text("Loading tasks…", 12.5, "Dim").Space(t: 6, b: 2);
 
         Child = Stack(
-            Pair(title, switcher).Space(b: 12),
-            reminderBar.Space(b: 12),
-            errorText.Space(b: 8),
+            Pair(title, switcher).Space(b: 8),
+            reminderBar.Space(b: 8),
+            errorText.Space(b: 6),
             body);
         Background = Brush("Card");
         BorderBrush = Brush("Rim");
         BorderThickness = new(1);
-        CornerRadius = new(18);
-        Padding = new(20, 16, 20, 16);
+        CornerRadius = new(14);
+        Padding = new(15, 12, 15, 12);
 
         UpdateModeButtons();
         UpdateReminderBar();

@@ -54,9 +54,9 @@ public partial class MainWindow : Window
         {
             var b = Btn("",action);
             b.ToolTip=hint;
-            b.Content=Glyph(icon,11);
+            b.Content=Glyph(icon,10);
             b.Background=b.BorderBrush=Brushes.Transparent;
-            b.Width=44; b.Height=32;
+            b.Width=38; b.Height=28;
             WindowButtons.Children.Add(b);
         }
         Caption("\uE921","Minimize",()=> WindowState=WindowState.Minimized);
@@ -209,19 +209,19 @@ public partial class MainWindow : Window
         ring=null; allowance=null; times.Clear(); budgetMeters.Clear(); budgetUsed.Clear();
         viewedProfileLock = page == 1 ? ProfileLockKey(state, draft?.Id ?? Selected.Id) : "";
         Nav.Children.Clear();
-        Nav.Children.Add(Text("WORKSPACE",11,"Muted",true).Space(12,b:13));
+        Nav.Children.Add(Text("WORKSPACE",10,"Muted",true).Space(10,b:8));
         Body.IsEnabled=HeaderAction.IsEnabled=online || PersonalPage;
         foreach(int i in new[]{0,TimerPage,1,2,UsagePage,3,SettingsPage})
         {
             int index=i;
-            var b=Btn("",()=>Navigate(index)).Space(b:6);
+            var b=Btn("",()=>Navigate(index)).Space(b:3);
             var color=i==page?"Accent":"Dim";
-            b.Content=Row(Glyph(icons[i],17,color).Space(r:14),Text(titles[i],14,color,true));
+            b.Content=Row(Glyph(icons[i],15,color).Space(r:11),Text(titles[i],13,color,true));
             b.HorizontalContentAlignment=HorizontalAlignment.Left;
-            b.Padding=new(14,12,14,12);
+            b.Padding=new(11,8,11,8);
             b.Background=i==page?Brush("Selected"):Brushes.Transparent;
             b.BorderBrush=i==page?Brush("Line"):Brushes.Transparent;
-            if(i==SettingsPage) Nav.Children.Add(Line().Space(10,15,10,21));
+            if(i==SettingsPage) Nav.Children.Add(Line().Space(8,10,8,14));
             Nav.Children.Add(b);
         }
         Heading.Text=titles[page];
@@ -278,22 +278,23 @@ public partial class MainWindow : Window
         var body=Stack();
         var left=Stack(Pair(H("Lock timer"),Tag(s?.Tier.ToString()??"Standby",s!=null?"Amber":"Accent")));
         ring=new(s,s?.Remaining??0);
-        left.Children.Add(Center(ring).Space(t:2,b:4));
+        left.Children.Add(Center(ring).Space(t:0,b:2));
         if (s==null)
         {
             var duration = new DurationInput(durationText,"Custom duration");
             duration.Name="MainDuration";
-            var hint = Text("",12);
-            var caption=Stack(Text("Custom duration",14,"Ink",true),hint.Space(t:2));
-            left.Children.Add(Columns(12,caption,duration).Space(b:11));
+            var hint = Text("",11.5);
+            var caption=Stack(Text("Custom duration",13,"Ink",true),hint.Space(t:1));
+            left.Children.Add(Columns(10,caption,duration).Space(b:7));
             var options=new Dictionary<int,Button>();
             foreach(var (label,m) in new (string,int)[]{("30 min",30),("1 hr",60),("2 hr",120),("4 hr",240),("10 hr",600)})
             {
                 var b=Btn(label,()=>duration.Text=m.ToString());
-                b.Padding=new(3,9,3,9);
+                b.Padding=new(3,6,3,6);
+                b.FontSize=12;
                 options.Add(m*60,b);
             }
-            left.Children.Add(Columns(7,options.Values.ToArray()).Space(b:12));
+            left.Children.Add(Columns(6,options.Values.ToArray()).Space(b:8));
             var engage=Btn("Engage lock",()=>StartDialog(p),true,"\uE72E");
             duration.ValidateAndPreview(engage,hint,"Minutes, h:mm:ss, or 10h / 7d",seconds=>
             {
@@ -307,23 +308,23 @@ public partial class MainWindow : Window
                     b.BorderBrush=Brush(selected?"Accent":"Line");
                 }
             });
-            engage.Height=45;
+            engage.Height=36;
             left.Children.Add(engage);
         }
         else
         {
-            left.Children.Add(ExtensionControl(s).Space(b:10));
-            left.Children.Add(Columns(7,Btn("+15 min",()=>_=Send(new(Op.Extend,s.Id,Minutes:15))),
-                Btn("+30 min",()=>_=Send(new(Op.Extend,s.Id,Minutes:30))),Btn("More",()=>Manage(s))).Space(b:12));
-            allowance=Text(PassText(s),13,"Dim");
+            left.Children.Add(ExtensionControl(s).Space(b:7));
+            left.Children.Add(Columns(6,Btn("+15 min",()=>_=Send(new(Op.Extend,s.Id,Minutes:15))),
+                Btn("+30 min",()=>_=Send(new(Op.Extend,s.Id,Minutes:30))),Btn("More",()=>Manage(s))).Space(b:8));
+            allowance=Text(PassText(s),12,"Dim");
             var pass=Btn(s.ActivePass?"Re-lock now":"Use pass",()=>{
                 if(s.ActivePass) _=Send(new(Op.Relock,s.Id)); else _=PassDialog(s);
             },true);
             pass.IsEnabled=s.ActivePass || LockTimerStateMachine.CanUse(s);
-            left.Children.Add(Pair(Stack(Text("Usage allowance",14,"Ink",true),allowance),pass));
+            left.Children.Add(Pair(Stack(Text("Usage allowance",13,"Ink",true),allowance),pass));
         }
 
-        var right=Stack(Pair(H("Quick presets"),Link("Edit profile  ›",()=>Navigate(1))).Space(b:9));
+        var right=Stack(Pair(H("Quick presets"),Link("Edit profile  ›",()=>Navigate(1))).Space(b:4));
         var order=PresetOrder.Load();
         int visible=morePresets?order.Length:Math.Min(5,order.Length);
         var presetList=new StackPanel();
@@ -350,13 +351,13 @@ public partial class MainWindow : Window
                 _ => (preset.Name,"Desktop & web")
             };
             var grip=new Border {
-                Width=26, Height=36, Background=Brushes.Transparent, Cursor=Cursors.SizeAll,
+                Width=20, Height=28, Background=Brushes.Transparent, Cursor=Cursors.SizeAll,
                 ToolTip="Drag to reorder", VerticalAlignment=VerticalAlignment.Center,
-                Child=Center(Glyph("\uE784",14,"Muted"))
+                Child=Center(Glyph("\uE784",12,"Muted"))
             };
-            var item=Row(grip.Space(r:6),Logo(preset.Name).Space(r:12),Stack(Text(title,14,"Ink",true),Text(caption,12,"Dim").Space(t:3)));
+            var item=Row(grip.Space(r:5),Logo(preset.Name).Space(r:10),Stack(Text(title,13,"Ink",true),Text(caption,11,"Dim").Space(t:1)));
             var row=new Border {
-                Child=Pair(item,toggle), Tag=preset.Name, Padding=new(4,12,4,12),
+                Child=Pair(item,toggle), Tag=preset.Name, Padding=new(2,5,2,5),
                 Background=Brushes.Transparent, Cursor=Cursors.SizeAll
             };
             presetRows.Add(row);
@@ -371,39 +372,41 @@ public partial class MainWindow : Window
             right.Children.Add(Line());
             var toggleMore=Btn(morePresets?"Hide extra presets":$"More presets ({order.Length-5})",()=>{ morePresets=!morePresets; Draw(); });
             toggleMore.Name="ToggleMorePresets";
-            right.Children.Add(toggleMore.Space(t:10,b:4));
+            toggleMore.Padding=new(10,5,10,5);
+            toggleMore.FontSize=12;
+            right.Children.Add(toggleMore.Space(t:7,b:3));
         }
         right.Children.Add(Line());
-        right.Children.Add(Pair(Text($"{p.Apps.Length} apps   ·   {p.Sites.Length} sites & paths",13,"Dim"),Link("+ Add rules",()=>Navigate(1))).Space(t:12));
-        body.Children.Add(Columns(18,Surface(left),Surface(right)));
+        right.Children.Add(Pair(Text($"{p.Apps.Length} apps   ·   {p.Sites.Length} sites & paths",12,"Dim"),Link("+ Add rules",()=>Navigate(1))).Space(t:8));
+        body.Children.Add(Columns(14,Surface(left),Surface(right)));
         if (state.Budgets.Find(b=>b.ProfileId==Selected.Id) is { } cap)
         {
             int leftSeconds=Math.Max(0,cap.Minutes*60-cap.Used);
-            times[cap.Id]=Text(CapLeft(leftSeconds),22,"Ink",true);
+            times[cap.Id]=Text(CapLeft(leftSeconds),18,"Ink",true);
             budgetMeters[cap.Id]=new BudgetMeter();
             budgetMeters[cap.Id].Update(cap.Used,cap.Minutes);
-            budgetUsed[cap.Id]=Text(CapUsed(cap.Used,cap.Minutes),13,"Dim");
+            budgetUsed[cap.Id]=Text(CapUsed(cap.Used,cap.Minutes),12,"Dim");
             body.Children.Add(Surface(Stack(
-                Pair(H("Daily cap"),Link("Change  ›",()=>Navigate(2))).Space(b:10),
-                Pair(times[cap.Id],Text(cap.Minutes+" minutes daily",13,"Dim")),
-                budgetMeters[cap.Id].Space(t:10,b:8),
-                budgetUsed[cap.Id]),18).Space(t:14));
+                Pair(H("Daily cap"),Link("Change  ›",()=>Navigate(2))).Space(b:6),
+                Pair(times[cap.Id],Text(cap.Minutes+" minutes daily",12,"Dim")),
+                budgetMeters[cap.Id].Space(t:7,b:6),
+                budgetUsed[cap.Id]),13).Space(t:10));
         }
-        body.Children.Add(CustomizeCard().Space(t:14));
+        body.Children.Add(CustomizeCard().Space(t:10));
         foreach(var other in state.Sessions.Where(x=>x.Id!=s?.Id && IsSavedProfile(x)))
         {
-            times[other.Id]=Text(Countdown(other.Remaining),15,"Amber",true);
-            body.Children.Add(Surface(Pair(Row(Text(other.Profile.Name,15,"Ink",true).Space(r:15),times[other.Id]),
-                Link("View lock",()=>{ current=other.Profile.Id; selectedSession=other.Id; Draw(); })),14).Space(t:10));
+            times[other.Id]=Text(Countdown(other.Remaining),13.5,"Amber",true);
+            body.Children.Add(Surface(Pair(Row(Text(other.Profile.Name,13.5,"Ink",true).Space(r:12),times[other.Id]),
+                Link("View lock",()=>{ current=other.Profile.Id; selectedSession=other.Id; Draw(); })),11).Space(t:8));
         }
-        body.Children.Add(Pair(H("Today"),Link("View analytics  ›",()=>Navigate(3))).Space(t:20,b:12));
+        body.Children.Add(Pair(H("Today"),Link("View analytics  ›",()=>Navigate(3))).Space(t:9,b:6));
         TextBlock Counter(string binding)
         {
-            var text=Text("",22,"Ink",true);
+            var text=Text("",17,"Ink",true);
             text.SetBinding(TextBlock.TextProperty,binding);
             return text;
         }
-        body.Children.Add(Columns(14,Metric("\uE916","Lock time",Counter(nameof(dashboard.FocusTime)),"Accent"),
+        body.Children.Add(Columns(10,Metric("\uE916","Lock time",Counter(nameof(dashboard.FocusTime)),"Accent"),
             Metric("\uEA18","Distractions blocked",Counter(nameof(dashboard.Attempts)),"Green"),
             Metric("\uE945","Focus streak",Counter(nameof(dashboard.Streak)),"Amber")));
         return body;
@@ -411,9 +414,9 @@ public partial class MainWindow : Window
 
     private static Border Metric(string glyph,string title,TextBlock value,string color)
     {
-        var badge=Surface(Glyph(glyph,19,color),11,"Hover",13);
+        var badge=Surface(Glyph(glyph,15,color),7,"Hover",9);
         badge.VerticalAlignment=VerticalAlignment.Center;
-        return Surface(Row(badge.Space(r:13),Stack(Text(title,12,"Dim").Space(b:2),value)),17);
+        return Surface(Row(badge.Space(r:10),Stack(Text(title,11,"Dim"),value)),10);
     }
 
 }

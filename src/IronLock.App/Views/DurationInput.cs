@@ -17,7 +17,7 @@ internal sealed class DurationInput : TextBox
         ToolTip = LockDuration.InputHint;
         Text = value;
         TextAlignment = TextAlignment.Center;
-        FontSize = 16;
+        FontSize = 14;
         FontWeight = FontWeights.SemiBold;
         FlowDirection = FlowDirection.LeftToRight;
         PreviewMouseLeftButtonDown += (_,e) =>

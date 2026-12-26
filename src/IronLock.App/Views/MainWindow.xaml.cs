@@ -30,8 +30,8 @@ public partial class MainWindow : Window
     private int section;
     private const int TimerPage=4, UsagePage=5, SettingsPage=6;
     private bool PersonalPage => page is TimerPage or UsagePage;
-    private readonly string[] titles = ["Dashboard","Profiles","Schedule","Analytics","Timer","Usage","Settings"];
-    private readonly string[] icons = ["\uE80F","\uE8B7","\uE787","\uE9D2","\uE916","\uE9F9","\uE713"];
+    private readonly string[] titles = ["Dashboard","Profiles","Schedule","Analytics","Tasks","Usage","Settings"];
+    private readonly string[] icons = ["\uE80F","\uE8B7","\uE787","\uE9D2","\uE762","\uE9F9","\uE713"];
     private BlockProfile Selected => state.Profiles.Find(x=>x.Id==current) ?? state.Profiles[0];
     private LockSession? Active => state.Sessions.Find(x=>x.Id==selectedSession && x.Profile.Id==Selected.Id)
         ?? state.Sessions.Find(x=>x.Profile.Id==Selected.Id);
@@ -66,6 +66,8 @@ public partial class MainWindow : Window
             timer.Tick += async (_,_)=>{
                 if(activity.PollReminder() is long minutes)
                     new ToastWindow(minutes).Show();
+                if(activity.PollTaskReminder() is {} taskAlert)
+                    new ToastWindow(taskAlert).Show();
                 await Refresh();
             };
             timer.Start();
@@ -220,7 +222,7 @@ public partial class MainWindow : Window
             1=>"Group desktop apps and websites for different kinds of work.",
             2=>"Set recurring focus hours and daily usage limits.",
             3=>"Your focus history, stored only on this computer.",
-            TimerPage=>"Stop Focus to start a break. Start Focus again to end the break.",
+            TimerPage=>"Manage your to-do checklist, Focus and Break timers, and task reports.",
             UsagePage=>"Time spent in the foreground while the IronLock tray is running.",
             _=>"Personalize IronLock and review how protection works."
         };
@@ -228,7 +230,8 @@ public partial class MainWindow : Window
         Body.Content=page switch
         {
             0=>Dashboard(),1=>Profiles(),2=>Schedule(),3=>Analytics(),
-            TimerPage=>new TimerView(activity),
+            TimerPage=>new TimerView(activity,()=>Confirm("Clear archived tasks?",
+                "Delete all completed tasks from Archive? Pending tasks and timer logs will stay unchanged.","Clear archive")),
             UsagePage=>new UsageView(activity,()=>Confirm("Clear usage history?",
                 "Delete all recorded app and website totals on this device? Timer logs, locks and daily limits will stay unchanged.","Clear history")),
             _=>Settings()

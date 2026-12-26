@@ -399,6 +399,22 @@ internal sealed class ToastWindow:Window
             Text($"{minutes} {(minutes==1?"minute":"minutes")} of continuous Focus",16,"Ink",true).Space(t:4,r:8)),
             Glyph("\uE916",22,"Accent")),7,128) {}
 
+    // Sit above both lock notices and Focus reminders so overlapping alerts never collide.
+    public ToastWindow(TaskReminderAlert alert) : this(
+        Pair(Stack(Text("Pending tasks reminder",13,"Amber",true),
+            Text($"{alert.PendingCount} {(alert.PendingCount==1?"task":"tasks")} still remaining",16,"Ink",true).Space(t:4,r:8),
+            Text(Preview(alert),12,"Dim").Space(t:5,r:8)),
+            Glyph("\uE762",22,"Amber")),8,232) {}
+
+    private static string Preview(TaskReminderAlert alert)
+    {
+        var shown = alert.SampleTitles.Take(2)
+            .Select(t => "• " + (t.Length > 44 ? t[..42] + "…" : t)).ToList();
+        int extra = alert.PendingCount - shown.Count;
+        if (extra > 0) shown.Add($"+{extra} more");
+        return string.Join("\n", shown);
+    }
+
     private ToastWindow(FrameworkElement content,int seconds,int bottom)
     {
         WindowStyle=WindowStyle.None; ResizeMode=ResizeMode.NoResize;

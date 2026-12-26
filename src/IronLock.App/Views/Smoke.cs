@@ -84,13 +84,17 @@ public partial class MainWindow
             try { await client.Send(new(Op.Cancel,s.Id,Text:"CANCEL")); throw new Exception("Heavy cancellation accepted."); }
             catch (InvalidOperationException) { }
             await TestActivity(Render);
-            // Render the actual notification surface without displaying a desktop alert.
-            var sample=new ToastWindow(30L);
-            var reminder=(Border)sample.Content;
-            reminder.Measure(new Size(sample.Width,double.PositiveInfinity));
-            reminder.Arrange(new Rect(0,0,sample.Width,Math.Ceiling(reminder.DesiredSize.Height)));
-            Capture(reminder,"Focus-reminder");
-            sample.Close();
+            // Render the actual notification surfaces without displaying desktop alerts.
+            void CaptureToast(ToastWindow sample,string previewName)
+            {
+                var surface=(Border)sample.Content;
+                surface.Measure(new Size(sample.Width,double.PositiveInfinity));
+                surface.Arrange(new Rect(0,0,sample.Width,Math.Ceiling(surface.DesiredSize.Height)));
+                Capture(surface,previewName);
+                sample.Close();
+            }
+            CaptureToast(new ToastWindow(30L),"Focus-reminder");
+            CaptureToast(new ToastWindow(new TaskReminderAlert(2,["Review lecture notes","Finish problem set"],60)),"Task-reminder");
             Accept(await client.Send(new(Op.Status)),false);
             var after=state.Sessions.Single();
             if(after.Id!=s.Id || after.Tier!=Tier.Heavy || after.Bank!=0 || !after.Effective.Blocks("x.com"))
@@ -160,6 +164,11 @@ public partial class MainWindow
             var start=db.Switch(TimerAction.StartFocus,null,Before(3012));
             var pause=db.Switch(TimerAction.StopFocus,start.Active!.Id,Before(312));
             db.Switch(TimerAction.StartFocus,pause.Active!.Id,Before(12));
+            var oldDone=db.AddTask("Read chapter 3",Before(86400+3600)).Active[0];
+            db.SetTaskCompleted(oldDone.Id,true,Before(86400));
+            var doneToday=db.AddTask("Organize lab notes",Before(5400)).Active[0];
+            db.SetTaskCompleted(doneToday.Id,true,Before(1800));
+            db.AddTask("Finish problem set",Before(1200));
             return true;
         });
         // Only the simulation's UI snapshot. No lock commands are sent.
@@ -172,11 +181,34 @@ public partial class MainWindow
         activity.SetLockTimes(state.Stats,matches);
         Navigate(TimerPage);
         var timerView=(TimerView)Body.Content;
-        await Until(()=>timerView.Report?.Active?.Kind==TimerKind.Focus);
-        await render("Timer");
+        await Until(()=>timerView.Report?.Active?.Kind==TimerKind.Focus && timerView.Todo.Snapshot?.Active.Length==1);
         string Value(string name)=>Children<TextBlock>(Body).Single(t=>t.Name==name).Text;
+        Children<TextBox>(Body).Single(t=>t.Name=="TodoInput").Text="Review lecture notes";
+        Click("AddTodo");
+        await Until(()=>timerView.Todo.Snapshot?.Active.Length==2 && Value("TodoPendingTag")=="2 pending");
+        await render("Tasks-todo");
+        var addedTask=timerView.Todo.Snapshot!.Active.Last();
+        Click("CompleteTask"+addedTask.Id);
+        await Until(()=>timerView.Todo.Snapshot?.Active.Length==1 && timerView.Todo.Snapshot?.Archived.Length==3);
+        Click("TodoModeArchive");
+        await Until(()=>Children<Button>(Body).Any(b=>b.Name=="RestoreTask"+addedTask.Id));
+        Click("RestoreTask"+addedTask.Id);
+        await Until(()=>timerView.Todo.Snapshot?.Active.Length==2);
+        Click("TodoModeActive");
+        await Until(()=>Children<Button>(Body).Any(b=>b.Name=="CompleteTask"+addedTask.Id));
+        Click("CompleteTask"+addedTask.Id);
+        await Until(()=>timerView.Todo.Snapshot?.Active.Length==1);
+        var hourLater=now with { Tick=now.Tick+60*60000L, Local=now.Local.AddMinutes(60) };
+        if(await activity.Read(db=>db.PollTaskReminder(hourLater)) is not { PendingCount:1 })
+            throw new Exception("Hourly pending task reminder did not fire.");
+        Click("TodoModeReport");
+        await Until(()=>Children<TextBlock>(Body).Any(t=>t.Name=="TaskReportCompleted") && Value("TaskReportCompleted")=="3");
+        await render("Tasks-report");
+        Click("TodoModeActive");
+        await Until(()=>Children<TextBox>(Body).Any(t=>t.Name=="TodoInput"));
+        await render("Timer");
         if(Value("CategoryAllTime")=="00:00:00")throw new Exception("Missing selected category focus total.");
-        Scroller.ScrollToVerticalOffset(460);
+        Scroller.ScrollToVerticalOffset(780);
         await render("Timer-categories");
         Click("CategoryDetails1");
         await render("Timer-daily");

@@ -48,11 +48,15 @@ public sealed partial class ActivityStore : IDisposable
                     id INTEGER PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE);
                 CREATE TABLE IF NOT EXISTS timer_session_categories (
                     session_id INTEGER PRIMARY KEY, category_id INTEGER NOT NULL, prior_focus_ms INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS todo_tasks (
+                    id INTEGER PRIMARY KEY, title TEXT NOT NULL, created TEXT NOT NULL, completed TEXT);
+                CREATE INDEX IF NOT EXISTS by_todo_state ON todo_tasks(completed,id);
                 """);
             setup.ExecuteNonQuery();
             using var preference=Command("SELECT value FROM preferences WHERE name='track_usage'");
             enabled=preference.ExecuteScalar() is not 0L;
             LoadReminders();
+            LoadTasks();
         }
         catch { db.Dispose(); throw; }
     }

@@ -15,6 +15,8 @@ internal sealed class ActivityTracker : IDisposable
     public string Boot { set => boot=value; }
     public Moment Now => Moment.Now(boot);
     public long? PollReminder() => store.IsCompletedSuccessfully ? store.Result.PollReminder(Now) : null;
+    public TaskReminderAlert? PollTaskReminder() => store.IsCompletedSuccessfully ? store.Result.PollTaskReminder(Now) : null;
+    public long? TaskReminderNextMs() => store.IsCompletedSuccessfully ? store.Result.TaskReminderNextMs(Now) : null;
     private bool checkingOverlap;
     private DateOnly? recovered;
     private bool wasLocked;

@@ -9,6 +9,7 @@ namespace IronLock.App;
 internal sealed partial class TimerView : StackPanel
 {
     private readonly ActivityTracker tracker;
+    private readonly TodoListView todo;
     private readonly DispatcherTimer pulse=new() { Interval=TimeSpan.FromMilliseconds(200) };
     private readonly Dictionary<TextBlock,(TimerSession Session,bool Continuous)> running=[];
     private readonly Dictionary<TimerKind,(TextBlock Today,TextBlock All)> totals=[];
@@ -22,11 +23,13 @@ internal sealed partial class TimerView : StackPanel
     private bool pending;
     private int page;
     internal TimerReport? Report { get; private set; }
+    internal TodoListView Todo => todo;
 
-    internal TimerView(ActivityTracker tracker)
+    internal TimerView(ActivityTracker tracker, Func<bool> confirmClearArchive)
     {
         this.tracker=tracker;
-        Children.Add(Text("Loading timer log…",14,"Dim"));
+        todo=new(tracker,confirmClearArchive);
+        Children.Add(Text("Loading tasks…",14,"Dim"));
         pulse.Tick+=(_,_)=>{if(IsVisible)UpdateClocks();};
         Loaded+=async (_,_)=>{pulse.Start();await Load(0);};
         Unloaded+=(_,_)=>pulse.Stop();
@@ -74,6 +77,7 @@ internal sealed partial class TimerView : StackPanel
 
     private void UpdateClocks()
     {
+        todo.UpdateCountdown();
         if(Report==null)return;
         var now=tracker.Now;
         var today=DateOnly.FromDateTime(now.Local.Date);
@@ -182,6 +186,7 @@ internal sealed partial class TimerView : StackPanel
         running.Clear();
         totals.Clear();
         lastDay=default;
+        Children.Add(todo.Space(b:14));
         categoryPanel=BuildPicker(report);
         Children.Add(categoryPanel.Space(b:10));
         Children.Add(Columns(18,Card(TimerKind.Focus,report.Focus),Card(TimerKind.Break,report.Break)));

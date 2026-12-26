@@ -1,7 +1,7 @@
 # IronLock — Codebase Architecture & Engineering Review
 
-> **Reviewed & updated snapshot:** `1.3.1` (Desktop) / `1.3.0` (Tracking) / `1.1.2` (Shared & Service) · Target `.NET 8 (net8.0-windows, C# 12, win-x64)`
-> **Test health:** `133 / 133` xUnit tests passing (`dotnet test IronLock.sln -c Release`) + WPF/Pipe `--self-test` exit `0` (22 preview renders verified).
+> **Reviewed & updated snapshot:** `1.4.0` (Desktop & Tracking) / `1.1.2` (Shared & Service) · Target `.NET 8 (net8.0-windows, C# 12, win-x64)`
+> **Test health:** `138 / 138` xUnit tests passing (`dotnet test IronLock.sln -c Release`) + WPF/Pipe `--self-test` exit `0` (25 preview renders verified).
 
 ---
 
@@ -19,13 +19,13 @@ Its defining architectural principle is **strict privilege and data separation**
 | Project | Version | Files | LOC | NuGet Dependencies | Role |
 | :--- | :--- | ---: | ---: | :--- | :--- |
 | `src/IronLock.Shared` | `1.1.2` | 10 | 718 | *(none)* | Pure domain models, lock state machine, domain/hosts/process/duration/schedule engines, JSON-RPC pipe framing |
-| `src/IronLock.Tracking` | `1.3.0` | 8 | 775 | `Microsoft.Data.Sqlite` `8.0.28` | Per-user SQLite activity store, stopwatch & category state, immutable daily/period history, overlap recovery, usage aggregation |
+| `src/IronLock.Tracking` | `1.4.0` | 9 | ~1,075 | `Microsoft.Data.Sqlite` `8.0.28` | Per-user SQLite activity store, stopwatch & category state, To Do checklist/archive/hourly reminders/task reports, immutable daily/period history, overlap recovery, usage aggregation |
 | `src/IronLock.Service` | `1.1.2` | 7 | 732 | `Microsoft.Data.Sqlite`, `Hosting.WindowsServices`, `System.Management` | `LocalSystem` Windows service host, Named Pipe server, SQLite state repo, process/policy/hosts enforcers, installer CLI helpers |
-| `src/IronLock.App` | `1.3.1` | 27 | 3,780 | `CommunityToolkit.Mvvm` `8.4.0` | WPF desktop client, tray host, Win32/UIA/DWM integrations, local activity collector, built-in `--self-test` visual/functional smoke suite (`InternalsVisibleTo` tests) |
-| `tests/IronLock.Shared.Tests` | `1.1.2` | 12 | 1,513 | `xunit` `2.9.3`, `Microsoft.NET.Test.Sdk` | Unit and integration tests for `Shared`, `Tracking`, `Service`, and `App` internals (`133` tests) |
-| **Total** | — | **64** | **7,518** | — | — |
+| `src/IronLock.App` | `1.4.0` | 28 | ~4,320 | `CommunityToolkit.Mvvm` `8.4.0` | WPF desktop client (`Tasks` workspace with To Do List + timers), tray host, Win32/UIA/DWM integrations, local activity collector, built-in `--self-test` smoke suite |
+| `tests/IronLock.Shared.Tests` | `1.1.2` | 13 | ~1,675 | `xunit` `2.9.3`, `Microsoft.NET.Test.Sdk` | Unit and integration tests for `Shared`, `Tracking`, `Service`, and `App` internals (`138` tests) |
+| **Total** | — | **67** | **~8,520** | — | — |
 
-> **Why versions intentionally diverge (`1.1.2` vs `1.3.1`):** `Directory.Build.props` pins `<Version>1.1.2</Version>` and `<Deterministic>true</Deterministic>`, inherited by `IronLock.Shared` and `IronLock.Service`. `IronLock.App` and `installer/IronLock.iss` override to `1.3.1` (`IronLock.Tracking` stays at `1.3.0`). When desktop-only releases ship, `IronLock.Service.exe` remains byte-identical; Inno Setup (`PrepareToInstall`) checks its SHA-256 and leaves the healthy running Windows service untouched so active locks are never interrupted.
+> **Why versions intentionally diverge (`1.1.2` vs `1.4.0`):** `Directory.Build.props` pins `<Version>1.1.2</Version>` and `<Deterministic>true</Deterministic>`, inherited by `IronLock.Shared` and `IronLock.Service`. `IronLock.App`, `IronLock.Tracking`, and `installer/IronLock.iss` override to `1.4.0`. Because `1.4.0` changes only desktop and personal tracking code, `IronLock.Service.exe` remains byte-identical; Inno Setup (`PrepareToInstall`) checks its SHA-256 and leaves the healthy running Windows service untouched so active locks are never interrupted.
 
 ---
 
@@ -84,8 +84,8 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    App["IronLock.App (1.3.1)"] --> Shared["IronLock.Shared (1.1.2)"]
-    App --> Tracking["IronLock.Tracking (1.3.0)"]
+    App["IronLock.App (1.4.0)"] --> Shared["IronLock.Shared (1.1.2)"]
+    App --> Tracking["IronLock.Tracking (1.4.0)"]
     Service["IronLock.Service (1.1.2)"] --> Shared
     Tests["IronLock.Shared.Tests"] --> Shared
     Tests --> Service
@@ -103,7 +103,7 @@ Note that `IronLock.Tracking` has **zero reference** to `IronLock.Shared` or `Ir
 - `IronLock.sln` — Visual Studio solution with 4 `src/` projects and 1 `tests/` project.
 - `Directory.Build.props` — Shared build properties (`net8.0-windows`, nullable, implicit usings, C# 12, deterministic builds, base version `1.1.1`).
 - `build.ps1` — Full CI/release pipeline: `restore` → `build Release` → `test` → single-file ReadyToRun `win-x64` self-contained `publish` → `--self-test` smoke verification → Inno Setup compilation + `artifacts/SHA256SUMS.txt`. Supports `-SkipInstaller`, `-SkipSmoke`, `-DesktopOnly`, `-Compiler`.
-- `installer/IronLock.iss` — Inno Setup x64 installer (`AppVersion=1.3.1`, requires admin). Supports smart service preservation (`KeepService` via SHA-256 + `--wait-ready`), service provisioning/creation with auto-restart recovery (`1s/2s/5s`), Frozen-lock uninstall prompt (`--frozen` exit 20), and safe restoration (`--stop`, `--cleanup`, `sc delete`).
+- `installer/IronLock.iss` — Inno Setup x64 installer (`AppVersion=1.4.0`, requires admin). Supports smart service preservation (`KeepService` via SHA-256 + `--wait-ready`), service provisioning/creation with auto-restart recovery (`1s/2s/5s`), Frozen-lock uninstall prompt (`--frozen` exit 20), and safe restoration (`--stop`, `--cleanup`, `sc delete`).
 - `installer/BeforeInstall.txt` — Pre-install disclosure shown by the wizard.
 - `scripts/MakeIcon.ps1` — Programmatically renders multi-resolution (`16..256px`) `src/IronLock.App/Assets/ironlock.ico` via WPF `DrawingVisual`.
 
@@ -130,6 +130,7 @@ Note that `IronLock.Tracking` has **zero reference** to `IronLock.Shared` or `Ir
 | `TimerHistory.cs` | `TimerTotals`, `LockHistory`, `TimerDay`, `TimerPeriod`, immutable `TimerHistory` (`ImmutableDictionary<DateOnly, TimerTotals>`). Splits sessions cleanly across local midnight boundaries while keeping uptime authoritative over clock jumps; computes period productivity rates as ratio of sums across matched overlap days only. |
 | `FocusOverlap.cs` | `LockWindow.Reconstruct` (rebuilds merged lock intervals from newest-first service history) and `ActivityStore.OverlapDays` / `RecoverOverlaps` (persists verified overlap dates in `focus_lock_days`; conservative pigeonhole backfill for offline/older dates). |
 | `FocusReminders.cs` | `FocusReminderSettings` (default 30 min, enabled) and `ActivityStore` partial: `LoadReminders`, `SetReminder`, non-blocking `PollReminder` (`Monitor.TryEnter(gate)` so WPF UI heartbeat never stalls on SQLite). |
+| `TodoTasks.cs` | `TodoTask`, `TaskReminderSettings` (default 60 min, enabled), `TaskReminderAlert`, `TaskDayStats`, `TaskSummary`, `TodoSnapshot`, and `ActivityStore` partial: `todo_tasks` CRUD (`AddTask`, `RenameTask`, `SetTaskCompleted`, `DeleteTask`, `ClearArchivedTasks`), non-blocking hourly `PollTaskReminder` / `TaskReminderNextMs`, period `TaskReport`, and `FormatTaskReportMarkdown` / `FormatTaskReportCsv`. |
 | `Usage.cs` | `UsageKind`, `UsageRow`, `UsageReport`, `ForegroundTarget` (`AppName` prettifier, `Site` privacy scrubber collapsing `youtu.be` / `*.youtube.com` → `youtube.com` and stripping paths/queries/userinfo/IPs), internal `UsageAccumulator` (brackets <=3s samples across midnight). |
 | `BrowserSupport.cs` | `Executables` (18 browsers, excluding Electron apps like `codex.exe` / `antigravity.exe`) and `AddressBar(...)` heuristic matching AutomationId, `OmniboxViewViews`, shortcuts (`Ctrl+L`, `Alt+D`), and English/Persian names. |
 
@@ -165,7 +166,7 @@ Note that `IronLock.Tracking` has **zero reference** to `IronLock.Shared` or `Ir
   - `Views/Profiles.cs` — `partial MainWindow`: profile editor (`draft` buffer, add-only mode while locked, preset chips, desktop apps / websites / exceptions + strict study mode tabs, app picker dialog).
   - `Views/Planning.cs` — `partial MainWindow`: `Schedule()` (7-day visual grid + daily usage budgets), `Analytics()` (7-day grouped bar chart + `ProductivityLine` overlay + `CategoryBreakdown` + 250-entry session history), and `Settings()` (theme toggle, protection notes, version).
   - `Views/DurationInput.cs` — Custom `TextBox` wrapping `LockDuration.TryParse`, live preview, Enter-to-submit, LTR flow direction.
-  - `Views/TimerView.cs`, `Views/TimerCategoryPicker.cs`, `Views/TimerHistoryView.cs`, `Views/CategoryBreakdown.cs`, `Views/FocusReminderView.cs`, `Views/ProductivityLine.cs` — Standalone `Timer` workspace (200ms UI pulse, Focus/Break cards, inline category create/rename/select bar, reminder editor, Today productivity strip, 7d/30d stacked-category chart & table with paging, expandable per-category daily breakdown, paginated session log).
+  - `Views/TodoListView.cs`, `Views/TimerView.cs`, `Views/TimerCategoryPicker.cs`, `Views/TimerHistoryView.cs`, `Views/CategoryBreakdown.cs`, `Views/FocusReminderView.cs`, `Views/ProductivityLine.cs` — Standalone `Tasks` workspace: `To Do List` card at top (checklist with archive, search/restore, configurable hourly desktop reminder, and `Report` tab with KPIs, daily Created-vs-Completed bar chart, and Markdown/CSV export) followed by the Focus/Break stopwatch cards, category picker, Focus reminder bar, Today productivity strip, 7d/30d stacked-category chart & table, per-category breakdown, and paginated session log.
   - `Views/UsageView.cs` — Standalone `Usage` workspace (2s refresh, date range selector, live search filter, pause/resume, clear usage confirmation, dual Apps/Websites cards with relative share bars and pagination).
   - `Views/Smoke.cs` — `partial MainWindow.SelfTest()`: automated functional + visual verification running in simulation mode, rendering 22 PNG snapshots to `artifacts/preview/`.
 
@@ -176,6 +177,7 @@ Note that `IronLock.Tracking` has **zero reference** to `IronLock.Shared` or `Ir
 - `HostsFileEnforcerTests.cs` — Real temp-file atomic replacement preserving UTF-8 bytes, DACL SDDL, and `ReadOnly` attribute (including failure rollback, concurrent-edit rejection, and non-masking missing-destination `Commit` error propagation).
 - `BrowserPolicyEnforcerTests.cs` — In-memory `IPolicyRegistry` coverage for Chromium & Firefox block/allow reconciliation, pre-existing slot preservation, non-reversion of external admin edits, external blocklist + exception conflict skipping, restart journal persistence, subkey retention, and 1,000-slot ceiling.
 - `PassAccessTests.cs` — Direct xUnit coverage for `PassAccess.Check` (hosts IPv4/IPv6/comments, Chrome & Firefox policies), `PassAccess.Warning` (overlapping locks, duplicate app fingerprints, related sites, preset variants), and `BrowserTabSweeper.IsSupportedBrowser` / Persian address bar support.
+- `TodoTaskTests.cs` — Full checklist lifecycle (add, rename, complete/archive, restore, delete, clear archive), hourly pending-task reminder cadence/baseline/sleep/reset behavior, period reporting metrics, and Markdown/CSV export formatting.
 - `WhatsAppTests.cs` — `WhatsApp.Root.exe` preset selection, Store executable matching without hitting `msedgewebview2.exe`, idempotent `LoadForEnforcement()` migration preserving live lock/pass.
 - `ActivityTests.cs` — Generation-guarded usage clearing, atomic Focus/Break switches, stale click rejection, reboot fallback, pagination, persistence, cross-browser domain consolidation, sleep-gap dropping, midnight split, URL privacy scrubbing, browser detection.
 - `TimerHistoryTests.cs` — Empty periods, live+completed accumulation, millisecond-accurate midnight splits, multi-day spans, independence from log paging/usage recording, reboot continuity, wall-clock jump immunity.
@@ -225,7 +227,7 @@ sequenceDiagram
 | Database | Location | Pragmas | Schema |
 | :--- | :--- | :--- | :--- |
 | **Enforcement DB** | `%ProgramData%\IronLock\state.db` (or `:memory:` in `--local-dev`) | `synchronous=FULL` | `documents(id TEXT PRIMARY KEY, body TEXT NOT NULL)` storing JSON documents: `"state"`, `"policies"`, `"hosts-managed"`, `"presetVersion"`. |
-| **Activity DB** | `%LocalAppData%\IronLock\activity.db` (or `:memory:` in `--local-dev`) | `journal_mode=WAL`, `synchronous=NORMAL` | `timer_sessions` (with partial unique index `one_active WHERE stopped IS NULL`), `timer_categories`, `timer_session_categories`, `focus_lock_days`, `daily_usage(day, kind, name, ms)`, `preferences(name, value)`. |
+| **Activity DB** | `%LocalAppData%\IronLock\activity.db` (or `:memory:` in `--local-dev`) | `journal_mode=WAL`, `synchronous=NORMAL` | `timer_sessions` (with partial unique index `one_active WHERE stopped IS NULL`), `timer_categories`, `timer_session_categories`, `todo_tasks`, `focus_lock_days`, `daily_usage(day, kind, name, ms)`, `preferences(name, value)`. |
 
 ---
 

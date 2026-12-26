@@ -5,12 +5,7 @@
   <WindowChrome CaptionHeight="36" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="12" UseAeroCaptionButtons="False"/>
  </WindowChrome.WindowChrome>
  <Border CornerRadius="11" BorderThickness="1" BorderBrush="{DynamicResource Line}">
-  <Grid>
-   <Grid.Background>
-    <RadialGradientBrush Center=".38,.03" GradientOrigin=".38,.03" RadiusX=".65" RadiusY=".86">
-     <GradientStop Color="#235251C6"/><GradientStop Offset="1" Color="#005650DE"/>
-    </RadialGradientBrush>
-   </Grid.Background>
+  <Grid Background="{DynamicResource AmbientGlow}">
    <Grid.ColumnDefinitions><ColumnDefinition Width="212"/><ColumnDefinition/></Grid.ColumnDefinitions>
    <Border Background="{DynamicResource Rail}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
     <DockPanel Margin="16,0,16,22">

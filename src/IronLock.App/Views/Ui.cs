@@ -77,9 +77,9 @@ internal static class Ui
 
     public static Button Btn(string label,Action? action=null,bool primary=false,string? icon=null)
     {
-        var button = new Button { Content=icon==null ? label : Row(Glyph(icon,15,primary?"#FFFFFF":"Ink").Space(r:9),
-            Text(label,14,primary?"#FFFFFF":"Ink",true)), VerticalAlignment=VerticalAlignment.Center };
-        if (primary) { button.Background=Brush("Primary"); button.Foreground=Brushes.White; }
+        var button = new Button { Content=icon==null ? label : Row(Glyph(icon,15,primary?"OnPrimary":"Ink").Space(r:9),
+            Text(label,14,primary?"OnPrimary":"Ink",true)), VerticalAlignment=VerticalAlignment.Center };
+        if (primary) { button.Background=Brush("Primary"); button.Foreground=Brush("OnPrimary"); }
         if (action!=null) button.Click += (_,_) => action();
         return button;
     }
@@ -236,8 +236,12 @@ internal sealed class TimerRing : FrameworkElement
     {
         Width=Height=248;
         locked = s!=null;
-        start = s?.Tier switch { Tier.Heavy=>Color.FromRgb(240,128,38), Tier.Frozen=>Colors.Crimson, _=>Color.FromRgb(119,88,255) };
-        end = s?.Tier switch { Tier.Heavy=>Color.FromRgb(255,205,101), Tier.Frozen=>Colors.Coral, _=>Color.FromRgb(50,204,251) };
+        var primary = Ui.Brush("Primary") as LinearGradientBrush;
+        var accent = (Ui.Brush("Accent") as SolidColorBrush)?.Color ?? Color.FromRgb(119,88,255);
+        var defaultStart = primary?.GradientStops.FirstOrDefault()?.Color ?? accent;
+        var defaultEnd = primary?.GradientStops.LastOrDefault()?.Color ?? accent;
+        start = s?.Tier switch { Tier.Heavy=>Color.FromRgb(240,128,38), Tier.Frozen=>Colors.Crimson, _=>defaultStart };
+        end = s?.Tier switch { Tier.Heavy=>Color.FromRgb(255,205,101), Tier.Frozen=>Colors.Coral, _=>defaultEnd };
         time = Ui.Text("",36,"Ink",true);
         time.TextWrapping = TextWrapping.NoWrap;
         time.FontFamily = new FontFamily("Cascadia Mono, Consolas");

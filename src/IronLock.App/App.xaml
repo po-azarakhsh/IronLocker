@@ -53,7 +53,7 @@
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
     <Setter Property="Background" Value="{DynamicResource Input}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
-    <Setter Property="SelectionBrush" Value="#6873EC"/>
+    <Setter Property="SelectionBrush" Value="{DynamicResource Accent}"/>
     <Setter Property="CaretBrush" Value="{DynamicResource Ink}"/>
     <Setter Property="Padding" Value="6,0"/>
     <Setter Property="Height" Value="40"/>

@@ -232,8 +232,79 @@ public partial class MainWindow
 
     private FrameworkElement Settings()
     {
-        var theme=Toggle("Light Glass",App.Light);
-        theme.Click+=(_,_)=>{App.Theme(theme.IsChecked==true,!test);Draw();};
+        var themes = new Dictionary<string, Button>();
+        foreach (var (id, label, swatch) in new[]
+        {
+            ("dark", "Dark Glass", "#6955F2"),
+            ("light", "Light Glass", "#4842CF"),
+            ("ocean", "Ocean Glass", "#14B8A6"),
+            ("classic", "Classic Dark", "#CBD5E1"),
+            ("classic-light", "Classic Light", "#1F2937"),
+            ("custom", "Custom Glass", App.CustomAccent)
+        })
+        {
+            bool on = App.ThemeName == id;
+            var dot = new Border
+            {
+                Width = 10, Height = 10, CornerRadius = new(5),
+                Background = Brush(swatch), BorderBrush = Brush("Line"), BorderThickness = new(1)
+            }.Space(r: 8);
+            var b = Btn("", () => { App.Theme(id, !test); Draw(); });
+            b.Name = "Theme_" + id.Replace("-", "_");
+            b.Content = Row(dot, Text(label, 13, on ? "Accent" : "Ink", on));
+            b.Background = Brush(on ? "Selected" : "Hover");
+            b.BorderBrush = Brush(on ? "Accent" : "Line");
+            themes[id] = b;
+        }
+        var custom = Stack();
+        if (App.ThemeName == "custom")
+        {
+            bool light = App.CustomBase == "light";
+            var darkBase = Btn("Dark Glass base", () => { App.Custom("dark", App.CustomAccent, !test); Draw(); });
+            var lightBase = Btn("Light Glass base", () => { App.Custom("light", App.CustomAccent, !test); Draw(); });
+            darkBase.Background = Brush(light ? "Hover" : "Selected");
+            lightBase.Background = Brush(light ? "Selected" : "Hover");
+            darkBase.BorderBrush = Brush(light ? "Line" : "Accent");
+            lightBase.BorderBrush = Brush(light ? "Accent" : "Line");
+
+            var hex = Field(App.CustomAccent, 7);
+            hex.Name = "CustomAccent";
+            void ApplyHex()
+            {
+                if (App.NormalizeAccent(hex.Text) is not string next) { Toast("Use a hex color such as #5EB1C4."); return; }
+                App.Custom(App.CustomBase, next, !test);
+                Draw();
+            }
+            hex.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; ApplyHex(); } };
+            var apply = Btn("Apply color", ApplyHex, true);
+            var pick = Btn("Pick color", () =>
+            {
+                var current = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(App.CustomAccent)!;
+                using var dialog = new System.Windows.Forms.ColorDialog
+                {
+                    FullOpen = true,
+                    Color = System.Drawing.Color.FromArgb(current.R, current.G, current.B)
+                };
+                if (dialog.ShowDialog(new ThemeOwner(this)) != System.Windows.Forms.DialogResult.OK) return;
+                App.Custom(App.CustomBase, $"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}", !test);
+                Draw();
+            });
+            var swatches = Wrap(new[] { "#6955F2", "#14B8A6", "#3D8BFF", "#3CB371", "#E0B15A", "#E57373", "#EC4899", "#CBD5E1" }.Select(color =>
+            {
+                bool active = string.Equals(App.CustomAccent, color, StringComparison.OrdinalIgnoreCase);
+                var chip = Btn("", () => { App.Custom(App.CustomBase, color, !test); Draw(); });
+                chip.Width = 34; chip.Height = 28; chip.Padding = new(0);
+                chip.Background = Brush(color);
+                chip.BorderBrush = Brush(active ? "Ink" : "Line");
+                chip.BorderThickness = new(active ? 2 : 1);
+                chip.ToolTip = color;
+                return (UIElement)chip.Space(r: 8, b: 8);
+            }).ToArray());
+            custom.Children.Add(Text("Choose a Dark or Light Glass surface and pick any accent color.", 13, "Dim").Space(t: 14, b: 10));
+            custom.Children.Add(Columns(8, darkBase, lightBase).Space(b: 10));
+            custom.Children.Add(swatches);
+            custom.Children.Add(Columns(8, hex, apply, pick).Space(t: 2));
+        }
         var updateText=Text(string.IsNullOrEmpty(updateStatus)
             ?"IronLock "+AppUpdate.Current+" is installed. Check GitHub only when you ask."
             :updateStatus,13,"Dim");
@@ -243,7 +314,11 @@ public partial class MainWindow
             if (pendingUpdate?.Newer==true) await InstallUpdate(updateText,update);
             else await CheckForUpdates(updateText,update);
         };
-        return Stack(Surface(Stack(H("Appearance").Space(b:15),theme)),
+        return Stack(Surface(Stack(H("Appearance").Space(b: 8),
+            Text("All themes keep the translucent Glassmorphism surfaces and glow.", 13, "Dim").Space(b: 14),
+            Columns(8, themes["dark"], themes["light"], themes["ocean"]).Space(b: 8),
+            Columns(8, themes["classic"], themes["classic-light"], themes["custom"]),
+            custom)),
             Surface(Stack(H("Updates").Space(b:10),
                 Text(client.UserMode
                     ?"Updates download from GitHub (po-azarakhsh/IronLocker) only after you click. The installer SHA-256 hash is verified before Setup starts. This-account installs do not need administrator approval."
@@ -290,4 +365,10 @@ internal sealed class BudgetMeter : Grid
         fill.Width=ActualWidth*remain;
         fill.Background=Brush(remain<=0.1?"Red":remain<=0.25?"Amber":"Accent");
     }
+}
+
+file sealed class ThemeOwner : System.Windows.Forms.IWin32Window
+{
+    public ThemeOwner(Window window) => Handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+    public IntPtr Handle { get; }
 }

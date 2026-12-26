@@ -1,7 +1,7 @@
 # IronLock — Codebase Architecture & Engineering Review
 
-> **Reviewed & updated snapshot:** `1.5.0` (Desktop) / `1.4.0` (Tracking) / `1.2.0` (Shared & Service) · Target `.NET 8 (net8.0-windows, C# 12, win-x64)`
-> **Test health:** `143 / 143` xUnit tests passing (`dotnet test IronLock.sln -c Release`) + WPF/Pipe `--self-test` exit `0`.
+> **Reviewed & updated snapshot:** `1.5.1` (Desktop) / `1.4.0` (Tracking) / `1.2.0` (Shared & Service) · Target `.NET 8 (net8.0-windows, C# 12, win-x64)`
+> **Test health:** `144 / 144` xUnit tests passing (`dotnet test IronLock.sln -c Release`) + WPF/Pipe `--self-test` exit `0`.
 
 ---
 
@@ -150,7 +150,7 @@ Note that `IronLock.Tracking` has **zero reference** to `IronLock.Shared` or `Ir
 - **App Shell & Themes:**
   - `App.xaml` / `App.xaml.cs` — `ShutdownMode="OnExplicitShutdown"`, single-instance `Mutex` + `EventWaitHandle` activation signaling, WinForms `NotifyIcon` tray menu, theme persistence (`%LocalAppData%\IronLock\theme.txt`), `--tray`, `--local-dev`, `--self-test` startup modes.
   - `app.manifest` — `asInvoker`, `PerMonitorV2` DPI awareness.
-  - `Themes/GlassDark.xaml` & `Themes/GlassLight.xaml` — Semantic brush tokens (`Base`, `Rail`, `Card`, `Line`, `Input`, `Ink`, `Dim`, `Muted`, `Hover`, `Selected`, `Accent`, `Green`, `Amber`, `Red`, `Float`, `Glow`, `Specular`, `Rim`, `Primary`).
+  - `Themes/GlassDark.xaml`, `GlassLight.xaml`, `GlassOcean.xaml`, `GlassClassic.xaml`, `GlassClassicLight.xaml` — Five translucent Glassmorphism palettes (`Base`, `Rail`, `Card`, `Line`, `Input`, `Ink`, `Dim`, `Muted`, `Hover`, `Selected`, `Accent`, `OnPrimary`, `Green`, `Amber`, `Red`, `Float`, `Glow`, `Specular`, `Rim`, `Primary`, `AmbientGlow`), plus `Custom Glass` (`App.Custom`) tinting Dark or Light Glass bases with any hex accent color and auto-contrast `OnPrimary`.
 - **Native Desktop Services (`Native/`):**
   - `PipeClientService.cs` — Serialized (`SemaphoreSlim(1)`) pipe client; spawns child `IronLock.Service.exe --local-dev` in simulation mode; mutually authenticates server PID (`GetNamedPipeServerProcessId` vs SCM `QueryServiceStatusEx` `IronLockService` PID).
   - `ActivityTracker.cs` — Owns async-initialized `ActivityStore` (`:memory:` in simulation, `%LocalAppData%\IronLock\activity.db` in live mode), 1s `PeriodicTimer` foreground collector, `SystemEvents.SessionSwitch` lock/unlock listener, lock-time bridge (`ObserveLocks`, `PastLocks`), and `PollReminder()`.

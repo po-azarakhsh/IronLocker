@@ -10,6 +10,7 @@
   <SolidColorBrush x:Key="Hover" Color="#243D5076"/>
   <SolidColorBrush x:Key="Selected" Color="#396565FF"/>
   <SolidColorBrush x:Key="Accent" Color="#A7A9FF"/>
+  <SolidColorBrush x:Key="OnPrimary" Color="#FFFFFF"/>
   <SolidColorBrush x:Key="Green" Color="#47E0B2"/>
   <SolidColorBrush x:Key="Amber" Color="#FFBE62"/>
   <SolidColorBrush x:Key="Red" Color="#FB7788"/>
@@ -18,4 +19,5 @@
   <SolidColorBrush x:Key="Specular" Color="#44FFFFFF"/>
   <LinearGradientBrush x:Key="Rim" StartPoint="0,0" EndPoint="0.5,1"><GradientStop Color="#35C7D5FF"/><GradientStop Color="#13D0DEFF" Offset="1"/></LinearGradientBrush>
   <LinearGradientBrush x:Key="Primary" StartPoint="0,0" EndPoint="1,0.7"><GradientStop Color="#6955F2"/><GradientStop Color="#437AF1" Offset="1"/></LinearGradientBrush>
+  <RadialGradientBrush x:Key="AmbientGlow" Center=".38,.03" GradientOrigin=".38,.03" RadiusX=".65" RadiusY=".86"><GradientStop Color="#235251C6"/><GradientStop Offset="1" Color="#005650DE"/></RadialGradientBrush>
 </ResourceDictionary>

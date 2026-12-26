@@ -1,0 +1,23 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <SolidColorBrush x:Key="Base" Color="#F5071620"/>
+  <SolidColorBrush x:Key="Rail" Color="#A60B212E"/>
+  <SolidColorBrush x:Key="Card" Color="#B8102B3B"/>
+  <SolidColorBrush x:Key="Line" Color="#248AE4F2"/>
+  <SolidColorBrush x:Key="Input" Color="#BC091C28"/>
+  <SolidColorBrush x:Key="Ink" Color="#EEF9FC"/>
+  <SolidColorBrush x:Key="Dim" Color="#96BCCB"/>
+  <SolidColorBrush x:Key="Muted" Color="#6F99AC"/>
+  <SolidColorBrush x:Key="Hover" Color="#2622546B"/>
+  <SolidColorBrush x:Key="Selected" Color="#362DD4BF"/>
+  <SolidColorBrush x:Key="Accent" Color="#5EEAD4"/>
+  <SolidColorBrush x:Key="OnPrimary" Color="#FFFFFF"/>
+  <SolidColorBrush x:Key="Green" Color="#47E0B2"/>
+  <SolidColorBrush x:Key="Amber" Color="#FFBE62"/>
+  <SolidColorBrush x:Key="Red" Color="#FB7788"/>
+  <SolidColorBrush x:Key="Float" Color="#FF102B3B"/>
+  <SolidColorBrush x:Key="Glow" Color="#280EA5E9"/>
+  <SolidColorBrush x:Key="Specular" Color="#44FFFFFF"/>
+  <LinearGradientBrush x:Key="Rim" StartPoint="0,0" EndPoint="0.5,1"><GradientStop Color="#387DD3FC"/><GradientStop Color="#1438BDF8" Offset="1"/></LinearGradientBrush>
+  <LinearGradientBrush x:Key="Primary" StartPoint="0,0" EndPoint="1,0.7"><GradientStop Color="#14B8A6"/><GradientStop Color="#0284C7" Offset="1"/></LinearGradientBrush>
+  <RadialGradientBrush x:Key="AmbientGlow" Center=".38,.03" GradientOrigin=".38,.03" RadiusX=".65" RadiusY=".86"><GradientStop Color="#280EA5E9"/><GradientStop Offset="1" Color="#000EA5E9"/></RadialGradientBrush>
+</ResourceDictionary>

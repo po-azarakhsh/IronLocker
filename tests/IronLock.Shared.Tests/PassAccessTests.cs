@@ -103,4 +103,16 @@ public sealed class PassAccessTests
         Assert.Equal("15 min left", MainWindow.CapLeft(900));
         Assert.Equal("5 of 30 minutes used today", MainWindow.CapUsed(300, 30));
     }
+
+    [Fact]
+    public void CustomThemeNormalizesHexAccentsAndComputesContrastLuma()
+    {
+        Assert.Equal("#5EB1C4", IronLock.App.App.NormalizeAccent("5eb1c4"));
+        Assert.Equal("#AABBCC", IronLock.App.App.NormalizeAccent("#abc"));
+        Assert.Equal("#EC4899", IronLock.App.App.NormalizeAccent(" #ec4899 "));
+        Assert.Null(IronLock.App.App.NormalizeAccent(""));
+        Assert.Null(IronLock.App.App.NormalizeAccent("not-a-color"));
+        Assert.True(IronLock.App.App.Luma(System.Windows.Media.Color.FromRgb(0xF5, 0xF5, 0xF5)) > 165);
+        Assert.True(IronLock.App.App.Luma(System.Windows.Media.Color.FromRgb(0x20, 0x20, 0x40)) < 165);
+    }
 }

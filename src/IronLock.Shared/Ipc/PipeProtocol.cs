@@ -7,7 +7,7 @@ namespace IronLock.Shared;
 // A closed set of commands: clients cannot replace a session or submit a new timer state.
 public enum Op
 {
-    Status, SaveProfile, RemoveProfile, Start, Add, Extend, Upgrade, Cancel,
+    Status, SaveProfile, RemoveProfile, Start, StartCustom, Add, Extend, Upgrade, Cancel,
     PreparePass, ActivatePass, Relock, Forfeit, Challenge, Answer, Escape,
     SaveSchedule, RemoveSchedule, SaveBudget, RemoveBudget, Foreground, TabBlocked
 }

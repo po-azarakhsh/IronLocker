@@ -331,8 +331,8 @@ public partial class MainWindow
             "The Windows service manages timers, browser policies, hosts entries and matching apps. Website changes can affect every user on this PC.",
             14,"Dim"),Text("Keep the tray running for tab checks and daily usage tracking. Browser support and policy refresh times vary. Save work before starting a lock.",14,"Dim").Space(t:12),
             Text(client.UserMode
-                ?"Closing the tray ends this-account protection. Heavy locks can only be extended or tightened. Frozen locks have a 24-hour limit and no passes."
-                :"Heavy locks can only be extended or tightened. Frozen locks have a 24-hour limit and no passes. An administrator can uninstall IronLock to restore access.",14,"Dim").Space(t:12))).Space(t:17),
+                ?"Closing the tray ends this-account protection. Heavy locks can only be extended or tightened. Frozen locks cannot be cancelled and have no passes."
+                :"Heavy locks can only be extended or tightened. Frozen locks cannot be cancelled and have no passes. An administrator can uninstall IronLock to restore access.",14,"Dim").Space(t:12))).Space(t:17),
             Surface(Stack(H("Local data").Space(b:10),Text("Tasks, timer logs and daily totals by application and website stay in your Windows account. Usage stores domains only. You can pause recording or clear totals from Usage. The lock service receives only matching profile IDs for daily limits.",14,"Dim"),
                 Text($"IronLock   ·   Windows x64   ·   {typeof(App).Assembly.GetName().Version?.ToString(3)}",13,"Accent",true).Space(t:18))).Space(t:17));
     }

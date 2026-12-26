@@ -79,7 +79,7 @@ public partial class MainWindow
         }
         else
         {
-            content.Children.Add(Label("Minutes or h:mm:ss"));
+            content.Children.Add(Label("Duration (minutes, h:mm:ss, or 10h / 7d)"));
             content.Children.Add(Columns(14,duration,until,end));
             var preview=Text("",13,"Dim").Space(t:6,b:12);
             void Preview()
@@ -121,7 +121,7 @@ public partial class MainWindow
             warning.Text=tier.SelectedIndex switch {
                 0=>"You can end this lock after a confirmation.",
                 1=>"You can add rules or extend time. You cannot cancel.",
-                _=>"No cancellation or pass. Maximum 24 hours. Type LOCK to continue."
+                _=>"No cancellation or pass. No time limit. Type LOCK to continue."
             };
             emergency.Visibility=tier.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;
             frozen.Visibility=tier.SelectedIndex==2?Visibility.Visible:Visibility.Collapsed;
@@ -164,8 +164,6 @@ public partial class MainWindow
                         if (totalSeconds==0) throw new ArgumentException(LockDuration.InputHint);
                         durationText=duration.Text;
                     }
-                    if (level==Tier.Frozen && totalSeconds>LockDuration.FrozenLimit)
-                        throw new ArgumentException("Frozen locks allow up to 24 hours.");
                 }
                 var opts=new LockOptions(totalSeconds/60,level,config,level==Tier.Heavy && emergency.IsChecked==true,
                     frozen.Text,Seconds:totalSeconds%60);
@@ -192,9 +190,10 @@ public partial class MainWindow
     private FrameworkElement ExtensionControl(LockSession s,Window? dialog=null)
     {
         var extra=new DurationInput("60","Time to add");
+        extra.Name="ExtendDuration";
         var hint=Text("",12);
         var extend=Btn("Extend");
-        extra.ValidateAndPreview(extend,hint,"Minutes or h:mm:ss");
+        extra.ValidateAndPreview(extend,hint,"Minutes, h:mm:ss, or 10h / 7d");
         extend.Click+=async (_,_)=>{
             int value=extra.Seconds;
             if(value<=0)return;
@@ -215,7 +214,38 @@ public partial class MainWindow
         var content=Stack();
         var w=Dialog("Manage lock",content);
         void Run(Request request) { w.Close();_=Send(request); }
+        content.Children.Add(Pair(
+            Row(Text(s.Profile.Name,15,"Accent",true).Space(r:10),Tag(s.Tier.ToString(),TierColor(s.Tier))),
+            Text(Countdown(s.Remaining),14,s.Tier==Tier.Frozen?"Red":"Amber",true)).Space(b:s.Profile.Sites.Length>0?6:14));
+        if(s.Profile.Sites.Length>0)
+        {
+            var siteLine=Text(string.Join("  ·  ",s.Profile.Sites),12,"Dim");
+            siteLine.TextTrimming=TextTrimming.CharacterEllipsis;
+            siteLine.TextWrapping=TextWrapping.NoWrap;
+            siteLine.ToolTip=string.Join(Environment.NewLine,s.Profile.Sites);
+            content.Children.Add(siteLine.Space(b:14));
+        }
         content.Children.Add(ExtensionControl(s,w).Space(b:14));
+        if(!s.Profile.Study)
+        {
+            var extraSites=Field("",2000);
+            var addSites=Btn("+ Add");
+            async Task SubmitSites()
+            {
+                addSites.IsEnabled=false;
+                try
+                {
+                    var sites=CustomLockStore.ParseSites(extraSites.Text);
+                    if(await Send(new(Op.Add,s.Id,new(){Sites=sites}))) w.Close();
+                }
+                catch(Exception ex){Toast(ex.Message);}
+                finally{addSites.IsEnabled=true;}
+            }
+            addSites.Click+=async (_,_)=>await SubmitSites();
+            extraSites.KeyDown+=async (_,e)=>{ if(e.Key==Key.Enter && addSites.IsEnabled){ e.Handled=true; await SubmitSites(); } };
+            content.Children.Add(Label("Add websites to this lock"));
+            content.Children.Add(Pair(Hint(extraSites,"e.g. site1.com, site2.com").Space(r:8),addSites).Space(b:14));
+        }
         if(s.Tier!=Tier.Frozen)
         {
             if(s.Tier==Tier.Heavy)

@@ -45,6 +45,7 @@ public partial class MainWindow : Window
         this.test=test;
         InitializeComponent();
         activity=new ActivityTracker(client.Local);
+        if (!client.Local) customRules = CustomLockStore.Load();
         DataContext=dashboard;
         DwmGlassHelper.Attach(this,false);
         MaxHeight=SystemParameters.WorkArea.Height;
@@ -124,7 +125,7 @@ public partial class MainWindow : Window
     private void Accept(State next,bool redraw)
     {
         var previous = state;
-        if (!online) { redraw=true; current=next.Sessions.FirstOrDefault()?.Profile.Id??next.Profiles[0].Id; }
+        if (!online) { redraw=true; current=next.Sessions.FirstOrDefault(s=>next.Profiles.Any(p=>p.Id==s.Profile.Id))?.Profile.Id ?? next.Profiles[0].Id; }
         state=next;
         activity.Boot=next.Boot;
         _=activity.ObserveLocks(next);
@@ -156,7 +157,7 @@ public partial class MainWindow : Window
         }
         foreach(var session in state.Sessions)
         {
-            if (times.TryGetValue(session.Id,out var text)) text.Text=Clock(session.Remaining);
+            if (times.TryGetValue(session.Id,out var text)) text.Text=Countdown(session.Remaining);
             if (!session.ActivePass || test) continue;
             if (!huds.TryGetValue(session.Id,out var hud))
             {
@@ -281,6 +282,7 @@ public partial class MainWindow : Window
         if (s==null)
         {
             var duration = new DurationInput(durationText,"Custom duration");
+            duration.Name="MainDuration";
             var hint = Text("",12);
             var caption=Stack(Text("Custom duration",14,"Ink",true),hint.Space(t:2));
             left.Children.Add(Columns(12,caption,duration).Space(b:11));
@@ -293,7 +295,7 @@ public partial class MainWindow : Window
             }
             left.Children.Add(Columns(7,options.Values.ToArray()).Space(b:12));
             var engage=Btn("Engage lock",()=>StartDialog(p),true,"\uE72E");
-            duration.ValidateAndPreview(engage,hint,"Minutes or h:mm:ss",seconds=>
+            duration.ValidateAndPreview(engage,hint,"Minutes, h:mm:ss, or 10h / 7d",seconds=>
             {
                 durationText=duration.Text;
                 ring?.Update(seconds,seconds);
@@ -387,9 +389,10 @@ public partial class MainWindow : Window
                 budgetMeters[cap.Id].Space(t:10,b:8),
                 budgetUsed[cap.Id]),18).Space(t:14));
         }
-        foreach(var other in state.Sessions.Where(x=>x.Id!=s?.Id))
+        body.Children.Add(CustomizeCard().Space(t:14));
+        foreach(var other in state.Sessions.Where(x=>x.Id!=s?.Id && IsSavedProfile(x)))
         {
-            times[other.Id]=Text(Clock(other.Remaining),15,"Amber",true);
+            times[other.Id]=Text(Countdown(other.Remaining),15,"Amber",true);
             body.Children.Add(Surface(Pair(Row(Text(other.Profile.Name,15,"Ink",true).Space(r:15),times[other.Id]),
                 Link("View lock",()=>{ current=other.Profile.Id; selectedSession=other.Id; Draw(); })),14).Space(t:10));
         }

@@ -39,12 +39,15 @@ public class CoreTests
     }
 
     [Fact]
-    public void SafetyCapAndConfirmation()
+    public void FrozenRequiresConfirmationAndHasNoTimeCap()
     {
         Assert.Throws<InvalidOperationException>(() => Start(new(60,Tier.Frozen)));
-        Assert.Throws<InvalidOperationException>(() => Start(new(1441,Tier.Frozen,Confirmation:"LOCK")));
-        var s = Start(new(1440,Tier.Frozen,Confirmation:"LOCK"));
-        Assert.Throws<InvalidOperationException>(() => Send(new(Op.Extend,s.Id,Minutes:1)));
+        Assert.Throws<InvalidOperationException>(() => Start(new(60,Tier.Frozen,Pass:new(10),Confirmation:"LOCK")));
+        var s = Start(new(30 * 1440,Tier.Frozen,Confirmation:"LOCK"));
+        Assert.Equal(30 * 86400, s.Duration);
+        Send(new(Op.Extend,s.Id,Minutes:365 * 1440));
+        Assert.Equal(395 * 86400, s.Duration);
+        Assert.Throws<InvalidOperationException>(() => Send(new(Op.Extend,s.Id,Minutes:int.MaxValue)));
     }
 
     [Theory]

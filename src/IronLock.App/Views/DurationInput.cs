@@ -46,7 +46,7 @@ internal sealed class DurationInput : TextBox
             int seconds = Seconds;
             bool valid = seconds > 0;
             submit.IsEnabled = valid;
-            hint.Text = valid ? label : Text.Length == 0 ? "Enter a duration" : "Try 37 or 1:15:30";
+            hint.Text = valid ? label : Text.Length == 0 ? "Enter a duration" : "Try 37, 1:15, 10h or 7d";
             hint.Foreground = Brush(valid ? "Dim" : "Amber");
             preview?.Invoke(seconds);
         }

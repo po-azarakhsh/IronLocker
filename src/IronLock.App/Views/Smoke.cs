@@ -107,6 +107,7 @@ public partial class MainWindow
                 throw new Exception("Timer or usage changed the active lock.");
             try { await client.Send(new(Op.Cancel,s.Id,Text:"CANCEL")); throw new Exception("Heavy cancellation accepted after a break."); }
             catch (InvalidOperationException) { }
+            await TestCustomize(Render);
             App.Theme("ocean", false); Navigate(0);
             await Render("ocean");
             App.Custom("dark", "#EC4899", false); Navigate(SettingsPage);
@@ -385,10 +386,70 @@ public partial class MainWindow
         Height=Math.Min(800,MaxHeight);
     }
 
+    private async Task TestCustomize(Func<string,Task> render)
+    {
+        if (!test || !client.Local) throw new InvalidOperationException("Simulation required.");
+        int profilesBefore = state.Profiles.Count;
+        Navigate(0);
+        UpdateLayout();
+        Children<TextBox>(Body).Single(t => t.Name == "CustomizeSites").Text = "x1.example.com";
+        Children<ComboBox>(Body).Single(c => c.Name == "CustomizeTier").SelectedIndex = (int)Tier.Heavy;
+        Children<DurationInput>(Body).Single(d => d.Name == "CustomizeDuration").Text = "24h";
+        Children<Button>(Body).Single(b => b.Name == "CustomizeAdd").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        UpdateLayout();
+
+        Children<TextBox>(Body).Single(t => t.Name == "CustomizeSites").Text = "x2.example.com, x3.example.com";
+        Children<TextBox>(Body).Single(t => t.Name == "CustomizeLabel").Text = "Long Frozen";
+        Children<ComboBox>(Body).Single(c => c.Name == "CustomizeTier").SelectedIndex = (int)Tier.Frozen;
+        Children<DurationInput>(Body).Single(d => d.Name == "CustomizeDuration").Text = "30d";
+        Children<Button>(Body).Single(b => b.Name == "CustomizeAdd").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        UpdateLayout();
+        if (customRules.Count != 2) throw new Exception("Customize did not save both rules.");
+        Scroller.ScrollToVerticalOffset(420);
+        await render("dashboard-customize");
+
+        Children<Button>(Body).Single(b => b.Name == "LockCustomRule0").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        for (int i = 0; i < 80 && !state.Sessions.Any(s => s.Source == customRules[0].Id); i++) await Task.Delay(25);
+        var heavy = state.Sessions.SingleOrDefault(s => s.Source == customRules[0].Id)
+            ?? throw new Exception("Heavy custom lock did not start.");
+        if (heavy.Tier != Tier.Heavy || heavy.Duration != 86400)
+            throw new Exception("Heavy custom lock duration or tier mismatch.");
+
+        Exception? frozenError = null;
+        _ = Dispatcher.InvokeAsync(async () =>
+        {
+            Window? dialog = null;
+            try
+            {
+                for (int i = 0; i < 80 && OwnedWindows.Count == 0; i++) await Task.Delay(25);
+                dialog = OwnedWindows.Cast<Window>().Single();
+                Children<TextBox>(dialog).Single(t => t.Name == "FrozenConfirmInput").Text = "LOCK";
+                Children<Button>(dialog).Single(b => b.Name == "ConfirmFrozenLock").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                for (int i = 0; i < 80 && dialog.IsVisible; i++) await Task.Delay(25);
+                if (dialog.IsVisible) throw new Exception("Frozen confirmation dialog did not close.");
+            }
+            catch (Exception ex) { frozenError = ex; dialog?.Close(); }
+        }, DispatcherPriority.ApplicationIdle);
+        UpdateLayout();
+        Children<Button>(Body).Single(b => b.Name == "LockCustomRule1").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        for (int i = 0; i < 120 && frozenError == null && !state.Sessions.Any(s => s.Source == customRules[1].Id); i++) await Task.Delay(25);
+        if (frozenError != null) throw frozenError;
+        var frozen = state.Sessions.SingleOrDefault(s => s.Source == customRules[1].Id)
+            ?? throw new Exception("30-day Frozen custom lock did not start.");
+        if (frozen.Tier != Tier.Frozen || frozen.Duration != 30 * 86400)
+            throw new Exception("Frozen custom lock duration or tier mismatch.");
+        if (state.Profiles.Count != profilesBefore)
+            throw new Exception("Custom locks altered saved profiles.");
+        UpdateLayout();
+        Scroller.ScrollToVerticalOffset(420);
+        await render("dashboard-customize-locked");
+        Scroller.ScrollToTop();
+    }
+
     private async Task TestCustomDuration(Func<string,Task> render)
     {
         if (!test || !client.Local) throw new InvalidOperationException("Simulation required.");
-        var input=Children<DurationInput>(Body).Single();
+        var input=Children<DurationInput>(Body).Single(x=>x.Name=="MainDuration");
         input.Text="۳۷";
         await render("custom-duration");
         if (!Children<TextBlock>(Body).Any(t=>t.Text=="00:37:00"))
@@ -414,7 +475,7 @@ public partial class MainWindow
         if(Active is not { Duration:2220,Tier:Tier.Standard } started)
             throw new Exception("Custom duration did not reach the service.");
         UpdateLayout();
-        Children<DurationInput>(Body).Single().Text="۰٫۵";
+        Children<DurationInput>(Body).Single(x=>x.Name=="ExtendDuration").Text="۰٫۵";
         Children<Button>(Body).Single(b=>b.Content as string=="Extend").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         for(int i=0;i<100 && Active?.Duration!=2250;i++) await Task.Delay(50);
         if(Active?.Duration!=2250) throw new Exception("Custom extension did not reach the service.");

@@ -1,7 +1,7 @@
 # IronLock — Codebase Architecture & Engineering Review
 
-> **Reviewed & updated snapshot:** `1.5.1` (Desktop) / `1.4.0` (Tracking) / `1.2.0` (Shared & Service) · Target `.NET 8 (net8.0-windows, C# 12, win-x64)`
-> **Test health:** `144 / 144` xUnit tests passing (`dotnet test IronLock.sln -c Release`) + WPF/Pipe `--self-test` exit `0`.
+> **Reviewed & updated snapshot:** `1.6.0` (Desktop) / `1.4.0` (Tracking) / `1.3.0` (Shared & Service) · Target `.NET 8 (net8.0-windows, C# 12, win-x64)`
+> **Test health:** `177 / 177` xUnit tests passing (`dotnet test IronLock.sln -c Release`) + WPF/Pipe `--self-test` exit `0`.
 
 ---
 
@@ -18,14 +18,14 @@ Its defining architectural principle is **strict privilege and data separation**
 
 | Project | Version | Files | LOC | NuGet Dependencies | Role |
 | :--- | :--- | ---: | ---: | :--- | :--- |
-| `src/IronLock.Shared` | `1.2.0` | 10 | ~790 | *(none)* | Pure domain models (11 presets incl. Social + Shopping), lock state machine (in-place daily cap edits), domain/hosts/process/duration/schedule engines, JSON-RPC pipe framing (`IronLockIPC` + `IronLockIPC.User`) |
+| `src/IronLock.Shared` | `1.3.0` | 10 | ~870 | *(none)* | Pure domain models (11 presets incl. Social + Shopping), lock state machine (`Op.StartCustom` ad-hoc per-site locks, unlimited `Frozen` duration, in-place daily cap edits), domain/hosts/process/duration (`10h`/`24h`/`7d`/`30d` units)/schedule engines, JSON-RPC pipe framing (`IronLockIPC` + `IronLockIPC.User`) |
 | `src/IronLock.Tracking` | `1.4.0` | 9 | ~1,075 | `Microsoft.Data.Sqlite` `8.0.28` | Per-user SQLite activity store, stopwatch & category state, To Do checklist/archive/hourly reminders/task reports, immutable daily/period history, overlap recovery, usage aggregation |
-| `src/IronLock.Service` | `1.2.0` | 7 | ~800 | `Microsoft.Data.Sqlite`, `Hosting.WindowsServices`, `System.Management` | `LocalSystem` Windows service & `--user` non-admin worker, Named Pipe server, SQLite state repo, process/policy/hosts enforcers (with empty parent registry cleanup & hosts ACL preservation) |
-| `src/IronLock.App` | `1.5.0` | 33 | ~4,800 | `CommunityToolkit.Mvvm` `8.4.0` | WPF desktop client (`Tasks` workspace, Drag & Drop preset ordering, Daily Cap `BudgetMeter`, In-App GitHub Updates, `InstallMode.User` support), tray host, Win32/UIA/DWM integrations, `--self-test` smoke suite |
-| `tests/IronLock.Shared.Tests` | `1.2.0` | 13 | ~1,760 | `xunit` `2.9.3`, `Microsoft.NET.Test.Sdk` | Unit and integration tests for `Shared`, `Tracking`, `Service`, and `App` internals (`143` tests) |
-| **Total** | — | **72** | **~9,225** | — | — |
+| `src/IronLock.Service` | `1.3.0` | 7 | ~800 | `Microsoft.Data.Sqlite`, `Hosting.WindowsServices`, `System.Management` | `LocalSystem` Windows service & `--user` non-admin worker, Named Pipe server, SQLite state repo, process/policy/hosts enforcers (with empty parent registry cleanup & hosts ACL preservation) |
+| `src/IronLock.App` | `1.6.0` | 35 | ~5,150 | `CommunityToolkit.Mvvm` `8.4.0` | WPF desktop client (Dashboard `Customize` per-site locks card + `CustomLockStore`, `Tasks` workspace, 6 Glassmorphism themes + `Custom Glass`, Drag & Drop preset ordering, Daily Cap `BudgetMeter`, In-App GitHub Updates, `InstallMode.User` support), tray host, Win32/UIA/DWM integrations, `--self-test` smoke suite |
+| `tests/IronLock.Shared.Tests` | `1.3.0` | 14 | ~1,910 | `xunit` `2.9.3`, `Microsoft.NET.Test.Sdk` | Unit and integration tests for `Shared`, `Tracking`, `Service`, and `App` internals (`177` tests) |
+| **Total** | — | **75** | **~9,805** | — | — |
 
-> **Version strategy (`1.2.0` vs `1.5.0`):** `Directory.Build.props` pins `<Version>1.2.0</Version>` and `<Deterministic>true</Deterministic>` for `IronLock.Shared` and `IronLock.Service`; `IronLock.App` and `installer/IronLock.iss` are `1.5.0` (`IronLock.Tracking` is `1.4.0`). Inno Setup offers both **Full protection (administrator)** (installing `IronLockService` with SHA-256 `KeepService` preservation) and **This account only (no administrator)** (per-user install writing `mode.txt = user`).
+> **Version strategy (`1.3.0` vs `1.6.0`):** `Directory.Build.props` pins `<Version>1.3.0</Version>` and `<Deterministic>true</Deterministic>` for `IronLock.Shared` and `IronLock.Service`; `IronLock.App` and `installer/IronLock.iss` are `1.6.0` (`IronLock.Tracking` is `1.4.0`). Inno Setup offers both **Full protection (administrator)** (installing `IronLockService` with SHA-256 `KeepService` preservation) and **This account only (no administrator)** (per-user install writing `mode.txt = user`).
 
 ---
 
@@ -114,11 +114,11 @@ Note that `IronLock.Tracking` has **zero reference** to `IronLock.Shared` or `Ir
 | `Models/BlockProfile.cs` | `AppRule`, `BlockProfile` (`MaxRules = 500`, `Normalize()`, `Add()`, `Blocks()`), `Preset`, `BuiltInPresets` (5 presets: Telegram, X/Twitter, YouTube Shorts, WhatsApp incl. `WhatsApp.Root.exe`, Instagram; 3 seed profiles; `UpgradeWhatsApp()` migration helper). |
 | `Models/LockSession.cs` | `Tier` (`Standard`, `Heavy`, `Frozen`), `Allowance`, `LockOptions`, `LockSession` (`ActivePass`, `PassLeft`, computed `[JsonIgnore] Effective` profile subtracting `Released` items). |
 | `Models/State.cs` | `ScheduleRule`, `AllowanceBudget`, `FocusStats`, `Activity`, `State` (profiles, active sessions, schedules, budgets, per-day stats, 250-entry rolling history, monotonic `Tick`, `Boot`, `Notice`/`NoticeId`, `Health`). |
-| `Ipc/PipeProtocol.cs` | Closed 21-command `Op` enum, `Request`, JSON-RPC 2.0 `Call`/`Response`, `PipeProtocol` (`Write`/`Read` with 4-byte LE length framing, strict `JsonUnmappedMemberHandling.Disallow`, deep-clone `Copy`). |
-| `Engine/LockTimerStateMachine.cs` | Authoritative command processor `Apply(State, Request, DateTime)` and monotonic clock engine `Advance(State, uptime, boot, now, foreground)`. Enforces tier rules, edit protection, policy capacity ceilings, pass guard/cooldown/net-focus, emergency 120-char challenge + 5-min wait, schedules, and daily budgets. |
+| `Ipc/PipeProtocol.cs` | Closed 22-command `Op` enum (incl. `Op.StartCustom`), `Request`, JSON-RPC 2.0 `Call`/`Response`, `PipeProtocol` (`Write`/`Read` with 4-byte LE length framing, strict `JsonUnmappedMemberHandling.Disallow`, deep-clone `Copy`). |
+| `Engine/LockTimerStateMachine.cs` | Authoritative command processor `Apply(State, Request, DateTime)` and monotonic clock engine `Advance(State, uptime, boot, now, foreground)`. Supports ad-hoc per-site locks (`Op.StartCustom`), unlimited `Frozen` duration (with `LOCK` confirmation and no passes), edit protection, policy capacity ceilings, pass guard/cooldown/net-focus, emergency 120-char challenge + 5-min wait, schedules, and daily budgets. |
 | `Engine/DomainNormalizer.cs` | `DomainNormalizer` (`Normalize`, canonical prefix `Matches`, `Firefox` match pattern conversion, related-domain `Suggest`) and `EnforcementPlan.From(IEnumerable<BlockProfile>)` (merges effective profiles, resolves cross-session exceptions, expands hosts subdomains via `ExpandHosts` without doubling existing prefixes, enforces 1,000-rule browser policy cap). |
 | `Engine/HostsFileRewriter.cs` | Lossless byte-level (`Encoding.Latin1`) fenced section rewriter (`# === IRONLOCK_START ===` / `# === IRONLOCK_END ===`). Rejects UTF-16 (`\0`) and damaged/duplicate markers without silent modification. |
-| `Engine/LockDuration.cs` | `FrozenLimit` (24h), `NormalizeDigits` (Persian `\u06F0-\u06F9`, Arabic `\u0660-\u0669`, Arabic decimal `\u066B`), `TryParse` (minutes, decimals, `h:mm`, `h:mm:ss`), `ToSeconds`. |
+| `Engine/LockDuration.cs` | `NormalizeDigits` (Persian `\u06F0-\u06F9`, Arabic `\u0660-\u0669`, Arabic decimal `\u066B`), `TryParse` (minutes, decimals, `h:mm`, `h:mm:ss`, and unit suffixes `d`/`h`/`m`/`s` such as `10h`, `24h`, `7d`, `30d`, `2d 12h`), `Format`, `ToSeconds`. |
 | `Engine/ProcessFingerprintMatcher.cs` | Protected system process & browser allowlists (`Browsers`, `Protected`), `Safe`, `Validate`, `Inspect` (PE `FileVersionInfo` + optional SHA-256), `Matches` (filename, normalized full path, original PE filename, SHA-256, or PE product name >3 chars). |
 | `Engine/ScheduleEvaluator.cs` | `Window(ScheduleRule, DateTime)` (supports overnight ranges wrapping past midnight) and `Protected(ScheduleRule, DateTime)` (locks edits during window and 5 minutes prior). |
 
@@ -169,7 +169,9 @@ Note that `IronLock.Tracking` has **zero reference** to `IronLock.Shared` or `Ir
   - `Views/DurationInput.cs` — Custom `TextBox` wrapping `LockDuration.TryParse`, live preview, Enter-to-submit, LTR flow direction.
   - `Views/TodoListView.cs`, `Views/TimerView.cs`, `Views/TimerCategoryPicker.cs`, `Views/TimerHistoryView.cs`, `Views/CategoryBreakdown.cs`, `Views/FocusReminderView.cs`, `Views/ProductivityLine.cs` — Standalone `Tasks` workspace: `To Do List` card at top (checklist with archive, search/restore, configurable hourly desktop reminder, and `Report` tab with KPIs, daily Created-vs-Completed bar chart, and Markdown/CSV export) followed by the Focus/Break stopwatch cards, category picker, Focus reminder bar, Today productivity strip, 7d/30d stacked-category chart & table, per-category breakdown, and paginated session log.
   - `Views/UsageView.cs` — Standalone `Usage` workspace (2s refresh, date range selector, live search filter, pause/resume, clear usage confirmation, dual Apps/Websites cards with relative share bars and pagination).
-  - `Views/Smoke.cs` — `partial MainWindow.SelfTest()`: automated functional + visual verification running in simulation mode, rendering 22 PNG snapshots to `artifacts/preview/`.
+  - `Native/CustomLockStore.cs` — Parses, validates, and persists user-defined per-site `Customize` rules (`%LocalAppData%\IronLock\custom-locks.json`) without modifying saved `state.Profiles`.
+  - `Views/Customize.cs` — `partial MainWindow`: `Customize` card on `Dashboard` allowing independent per-site/group rules with custom lock strength (`Standard`/`Heavy`/`Frozen`), unlimited `Frozen` duration (`10h`, `24h`, `7d`, `30d`, etc.), individual `Lock` or batch `Lock all`, live ticking countdowns, edit/remove when unlocked, and `Manage` when locked.
+  - `Views/Smoke.cs` — `partial MainWindow.SelfTest()`: automated functional + visual verification running in simulation mode, rendering UI preview PNGs to `artifacts/preview/`.
 
 ### `tests/IronLock.Shared.Tests` (12 files, 1,513 LOC, 133 passing tests)
 - `CoreTests.cs` — Lock authority, tiers, Frozen 24h cap, LinkedIn & Telegram targeted passes, split net-focus monotonic cooldown, reboot recovery, emergency challenge, presets, exceptions, malformed domains, hosts reversibility, non-redundant hosts subdomain expansion, protected processes, overnight schedules, daily budgets.

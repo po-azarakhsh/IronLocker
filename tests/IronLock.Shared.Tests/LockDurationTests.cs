@@ -13,6 +13,19 @@ public sealed class LockDurationTests
     [InlineData("۱۲:۳۴:۵۶",45296)]
     [InlineData("20161",1209660)]
     [InlineData("596523:14:07",int.MaxValue)]
+    [InlineData("10h",36000)]
+    [InlineData("24 h",86400)]
+    [InlineData("1.5h",5400)]
+    [InlineData("7d",604800)]
+    [InlineData("30d",2592000)]
+    [InlineData("365 days",31536000)]
+    [InlineData("2d 12h",216000)]
+    [InlineData("1h 30m 15s",5415)]
+    [InlineData("45m",2700)]
+    [InlineData("30s",30)]
+    [InlineData("۱۰h",36000)]
+    [InlineData("۷d",604800)]
+    [InlineData("24855d",2147472000)]
     public void Parse(string input,int expected)
     {
         Assert.True(LockDuration.TryParse(input,out int value));
@@ -32,6 +45,13 @@ public sealed class LockDurationTests
     [InlineData("1e9")]
     [InlineData("596523:14:08")]
     [InlineData("99999999999999999999999999999999999")]
+    [InlineData("0d")]
+    [InlineData("-5h")]
+    [InlineData("2h 3h")]
+    [InlineData("24x")]
+    [InlineData("24h 5")]
+    [InlineData("10:00h")]
+    [InlineData("24856d")]
     public void RejectInvalid(string input)
     {
         Assert.False(LockDuration.TryParse(input,out int value));
@@ -39,14 +59,31 @@ public sealed class LockDurationTests
     }
 
     [Theory]
+    [InlineData(30,"30s")]
+    [InlineData(1800,"30m")]
+    [InlineData(3600,"1h")]
+    [InlineData(5400,"1h 30m")]
+    [InlineData(36000,"10h")]
+    [InlineData(86400,"24h")]
+    [InlineData(90000,"1d 1h")]
+    [InlineData(604800,"7d")]
+    [InlineData(2592000,"30d")]
+    public void FormatShort(int seconds,string expected)
+    {
+        Assert.Equal(expected,LockDuration.Format(seconds));
+    }
+
+    [Theory]
     [InlineData(Tier.Standard)]
     [InlineData(Tier.Heavy)]
+    [InlineData(Tier.Frozen)]
     public void LongCustomLockAndExtensionSurvivePersistence(Tier tier)
     {
         State state=new();
         var now=DateTime.Now;
         LockTimerStateMachine.Advance(state,100,"boot",now);
-        LockTimerStateMachine.Apply(state,new(Op.Start,state.Profiles.First().Id,Options:new(11357,tier,Seconds:23)),now);
+        LockTimerStateMachine.Apply(state,new(Op.Start,state.Profiles.First().Id,
+            Options:new(11357,tier,Confirmation:tier==Tier.Frozen?"LOCK":"",Seconds:23)),now);
         var s=state.Sessions.Single();
         LockTimerStateMachine.Apply(state,new(Op.Extend,s.Id,Minutes:11222,Seconds:41),now);
         var saved=PipeProtocol.Copy(state);
@@ -75,18 +112,16 @@ public sealed class LockDurationTests
     }
 
     [Fact]
-    public void FrozenLimitIncludesSeconds()
+    public void FrozenSupportsMultiDayWithSecondsAndGuardsOverflow()
     {
         State state=new();
         var now=DateTime.Now;
-        var opts=new LockOptions(1440,Tier.Frozen,Confirmation:"LOCK",Seconds:1);
-        Assert.Throws<InvalidOperationException>(()=>LockTimerStateMachine.Apply(state,
-            new(Op.Start,state.Profiles[0].Id,Options:opts),now));
-        LockTimerStateMachine.Apply(state,new(Op.Start,state.Profiles[0].Id,
-            Options:opts with {Minutes=1439,Seconds=59}),now);
+        var opts=new LockOptions(30*1440,Tier.Frozen,Confirmation:"LOCK",Seconds:1);
+        LockTimerStateMachine.Apply(state,new(Op.Start,state.Profiles[0].Id,Options:opts),now);
         var s=state.Sessions.Single();
-        LockTimerStateMachine.Apply(state,new(Op.Extend,s.Id,Seconds:1),now);
-        Assert.Throws<InvalidOperationException>(()=>LockTimerStateMachine.Apply(state,new(Op.Extend,s.Id,Seconds:1),now));
-        Assert.Equal(86400,s.Duration);
+        LockTimerStateMachine.Apply(state,new(Op.Extend,s.Id,Minutes:7*1440,Seconds:59),now);
+        Assert.Equal(37*86400+60,s.Duration);
+        Assert.Throws<InvalidOperationException>(()=>LockTimerStateMachine.Apply(state,
+            new(Op.Extend,s.Id,Minutes:int.MaxValue/60),now));
     }
 }

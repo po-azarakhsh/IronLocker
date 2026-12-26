@@ -115,6 +115,8 @@ internal static class Ui
         return box;
     }
     public static string Clock(int total) => $"{total/3600:D2}:{total%3600/60:D2}:{total%60:D2}";
+    public static string Countdown(int total) =>
+        total > 86400 ? $"{total / 86400}d {Clock(total % 86400)}" : Clock(total);
     public static string ShortTime(int s) => s>=3600 ? $"{s/3600}h {s/60%60}m" : $"{s/60}m";
     public static T Center<T>(T element) where T:FrameworkElement { element.HorizontalAlignment=HorizontalAlignment.Center; return element; }
 
@@ -258,7 +260,7 @@ internal sealed class TimerRing : FrameworkElement
     protected override Size ArrangeOverride(Size finalSize) { container.Arrange(new Rect(finalSize));return finalSize; }
     public void Update(int seconds,int duration)
     {
-        time.Text=seconds==0 ? "--:--:--" : Ui.Clock(seconds);
+        time.Text=seconds==0 ? "--:--:--" : Ui.Countdown(seconds);
         time.FontSize=Math.Min(36,288d/time.Text.Length);
         progress=Math.Clamp((double)seconds/Math.Max(1,duration),0,1);
         InvalidateVisual();

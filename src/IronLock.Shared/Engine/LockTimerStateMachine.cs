@@ -23,7 +23,7 @@ public static class LockTimerStateMachine
         if (options.Tier == Tier.Frozen)
         {
             Require(options.Confirmation == "LOCK", "Type LOCK to confirm a Frozen lock.");
-            Require(duration <= LockDuration.FrozenLimit && pass.Minutes == 0, "Frozen locks allow up to 24 hours and no passes.");
+            Require(pass.Minutes == 0, "Frozen locks do not allow passes.");
         }
         return duration;
     }
@@ -74,6 +74,16 @@ public static class LockTimerStateMachine
                 break;
             case Op.Start:
                 Start(state, Find(state, id), request.Options!, now);
+                break;
+            case Op.StartCustom:
+                var custom = (request.Profile ?? throw new InvalidOperationException("Choose at least one app or website.")).Normalize();
+                Require(!state.Profiles.Any(x => x.Id == custom.Id), "Custom locks must use their own lock ID.");
+                Require(id == Guid.Empty || (!state.Profiles.Any(x => x.Id == id) &&
+                    !state.Schedules.Any(x => x.Id == id) && !state.Budgets.Any(x => x.Id == id)),
+                    "Custom lock ID conflicts with a saved item.");
+                Require(id == Guid.Empty || !state.Sessions.Any(x => x.Source == id),
+                    "This custom lock is already active.");
+                Start(state, custom, request.Options!, now, source: id);
                 break;
             case Op.SaveSchedule:
                 var rule = request.Schedule!;
@@ -145,9 +155,7 @@ public static class LockTimerStateMachine
                 break;
             case Op.Extend:
                 int extension = LockDuration.ToSeconds(r.Minutes, r.Seconds);
-                int limit = s.Tier == Tier.Frozen ? LockDuration.FrozenLimit : int.MaxValue;
-                Require(extension <= limit - s.Duration, s.Tier == Tier.Frozen
-                    ? "Frozen locks cannot exceed 24 hours." : "The extended duration is too large for the timer.");
+                Require(extension <= int.MaxValue - s.Duration, "The extended duration is too large for the timer.");
                 s.Duration += extension;
                 s.Remaining += extension;
                 break;
